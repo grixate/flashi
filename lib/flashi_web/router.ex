@@ -42,18 +42,6 @@ defmodule FlashiWeb.Router do
   end
 
   scope "/", FlashiWeb do
-    pipe_through :browser
-
-    live_session :public, on_mount: [{FlashiWeb.UserAuth, :mount_current_user}] do
-      live "/", ShellLive, :feed
-      live "/search", ShellLive, :search
-      live "/listings/:id/pending", ShellLive, :listing_pending
-      live "/listings/:id", ShellLive, :listing
-      live "/users/:id", ShellLive, :user
-    end
-  end
-
-  scope "/", FlashiWeb do
     pipe_through [:browser, :require_authenticated_user]
 
     live_session :authenticated, on_mount: [{FlashiWeb.UserAuth, :ensure_authenticated}] do
@@ -63,6 +51,18 @@ defmodule FlashiWeb.Router do
       live "/profile", ShellLive, :profile
       live "/settings", ShellLive, :settings
       live "/notifications", ShellLive, :notifications
+    end
+  end
+
+  scope "/", FlashiWeb do
+    pipe_through :browser
+
+    live_session :public, on_mount: [{FlashiWeb.UserAuth, :mount_current_user}] do
+      live "/", ShellLive, :feed
+      live "/search", ShellLive, :search
+      live "/listings/:id/pending", ShellLive, :listing_pending
+      live "/listings/:id", ShellLive, :listing
+      live "/users/:id", ShellLive, :user
     end
   end
 

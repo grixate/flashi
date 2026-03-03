@@ -974,78 +974,159 @@ defmodule FlashiWeb.ShellLive do
         </section>
 
         <section :if={@live_action == :create_listing} class="space-y-4">
-          <div class="rounded-[32px] border border-border bg-elevated p-4">
-            <p class="text-sm leading-6 text-secondary"><%= @page_copy.subtitle %></p>
+          <div class="rounded-[32px] border border-border bg-surface p-5">
+            <div class="rounded-[32px] bg-gradient-to-br from-zinc-950 via-zinc-900 to-zinc-800 p-5 text-white">
+              <p class="text-xs uppercase tracking-[0.22em] text-zinc-300">Новая карточка</p>
+              <h2 class="mt-2 text-3xl font-semibold">Создать объявление</h2>
+              <p class="mt-3 max-w-md text-sm leading-6 text-zinc-300"><%= @page_copy.subtitle %></p>
+
+              <div class="mt-6 grid grid-cols-3 gap-3">
+                <.profile_action_tile
+                  title="Медиа"
+                  subtitle="1 кадр 9:16"
+                  href="#listing-media"
+                  emphasized
+                />
+                <.profile_action_tile title="Буст" subtitle="99 ₽" href="#listing-promo" />
+                <.profile_action_tile
+                  title="Жизнь"
+                  subtitle="72 часа"
+                  href="#listing-submit"
+                />
+              </div>
+            </div>
+
+            <div
+              id="listing-media"
+              class="mt-5 rounded-[28px] border border-dashed border-border bg-elevated p-6 text-center"
+            >
+              <div class="mx-auto flex size-20 items-center justify-center rounded-[24px] bg-surface text-2xl">
+                +
+              </div>
+              <p class="mt-4 text-sm font-medium text-primary">1 видео или фото (9:16)</p>
+              <p class="mt-2 text-xs text-secondary">
+                На этом этапе медиа ещё не загружается, но жизненный цикл объявления уже рабочий.
+              </p>
+            </div>
           </div>
 
-          <div class="rounded-[32px] border border-dashed border-border bg-surface p-6 text-center">
-            <p class="text-sm font-medium text-primary">1 видео или фото (9:16)</p>
-            <p class="mt-2 text-xs text-secondary">
-              На этом этапе медиа ещё не загружается, но жизненный цикл объявления уже рабочий.
-            </p>
-          </div>
-
-          <div class="rounded-[32px] border border-border bg-surface p-4">
+          <div class="rounded-[32px] border border-border bg-surface p-5">
             <.form
               id="listing-form"
               for={@listing_form}
               phx-change="validate_listing"
               phx-submit="save_listing"
-              class="space-y-3"
+              class="space-y-5"
             >
-              <.input
-                field={@listing_form[:title]}
-                label="Заголовок"
-                placeholder="Например, iPhone 15 Pro Max 256GB"
-                maxlength="250"
-              />
-              <.input
-                field={@listing_form[:description]}
-                type="textarea"
-                label="Описание"
-                placeholder="Опишите состояние, комплектацию и условия встречи"
-              />
-              <.input
-                field={@listing_form[:category_id]}
-                type="select"
-                label="Категория"
-                options={@categories}
-              />
-              <div class="grid grid-cols-2 gap-3">
-                <.input
-                  field={@listing_form[:price]}
-                  type="number"
-                  label="Цена (в рублях)"
-                  placeholder="89000"
-                />
-                <.input
-                  field={@listing_form[:price_type]}
-                  type="select"
-                  label="Тип цены"
-                  options={@price_types}
-                />
+              <div class="rounded-[28px] border border-border bg-elevated p-4">
+                <div class="flex items-center justify-between gap-3">
+                  <div>
+                    <p class="text-xs uppercase tracking-[0.18em] text-muted">Что продаёте</p>
+                    <h3 class="mt-2 text-lg font-semibold text-primary">Основная информация</h3>
+                  </div>
+                  <span class="text-xs text-secondary">Шаг 1</span>
+                </div>
+
+                <div class="mt-4 space-y-3">
+                  <.input
+                    field={@listing_form[:title]}
+                    label="Заголовок"
+                    placeholder="Например, iPhone 15 Pro Max 256GB"
+                    maxlength="250"
+                  />
+                  <.input
+                    field={@listing_form[:description]}
+                    type="textarea"
+                    label="Описание"
+                    placeholder="Опишите состояние, комплектацию и условия встречи"
+                  />
+                  <.input
+                    field={@listing_form[:category_id]}
+                    type="select"
+                    label="Категория"
+                    options={@categories}
+                  />
+                  <.input
+                    field={@listing_form[:condition]}
+                    type="select"
+                    label="Состояние"
+                    options={@conditions}
+                  />
+                </div>
               </div>
-              <.input
-                field={@listing_form[:condition]}
-                type="select"
-                label="Состояние"
-                options={@conditions}
-              />
-              <div class="grid grid-cols-2 gap-3">
-                <.input field={@listing_form[:city]} label="Город" placeholder="moscow" />
-                <.input
-                  field={@listing_form[:district]}
-                  label="Район"
-                  placeholder="Пресненский"
-                />
+
+              <div class="rounded-[28px] border border-border bg-elevated p-4">
+                <div class="flex items-center justify-between gap-3">
+                  <div>
+                    <p class="text-xs uppercase tracking-[0.18em] text-muted">Цена и условия</p>
+                    <h3 class="mt-2 text-lg font-semibold text-primary">Сколько хотите получить</h3>
+                  </div>
+                  <span class="text-xs text-secondary">Шаг 2</span>
+                </div>
+
+                <div class="mt-4 grid grid-cols-2 gap-3">
+                  <.input
+                    field={@listing_form[:price]}
+                    type="number"
+                    label="Цена (в рублях)"
+                    placeholder="89000"
+                  />
+                  <.input
+                    field={@listing_form[:price_type]}
+                    type="select"
+                    label="Тип цены"
+                    options={@price_types}
+                  />
+                </div>
               </div>
-              <div class="rounded-[20px] border border-border bg-elevated px-4 py-3 text-sm text-secondary">
-                🔥 Больше показов в ленте — 99 ₽
+
+              <div class="rounded-[28px] border border-border bg-elevated p-4">
+                <div class="flex items-center justify-between gap-3">
+                  <div>
+                    <p class="text-xs uppercase tracking-[0.18em] text-muted">Где встретиться</p>
+                    <h3 class="mt-2 text-lg font-semibold text-primary">Локация объявления</h3>
+                  </div>
+                  <span class="text-xs text-secondary">Шаг 3</span>
+                </div>
+
+                <div class="mt-4 grid grid-cols-2 gap-3">
+                  <.input field={@listing_form[:city]} label="Город" placeholder="moscow" />
+                  <.input
+                    field={@listing_form[:district]}
+                    label="Район"
+                    placeholder="Пресненский"
+                  />
+                </div>
               </div>
-              <div class="rounded-[20px] border border-border bg-elevated px-4 py-3 text-sm text-muted">
-                ⏳ Автопродление на 72 часа — скоро
+
+              <div id="listing-promo" class="rounded-[28px] border border-border bg-elevated p-4">
+                <div class="flex items-center justify-between gap-3">
+                  <div>
+                    <p class="text-xs uppercase tracking-[0.18em] text-muted">Продвижение</p>
+                    <h3 class="mt-2 text-lg font-semibold text-primary">Дополнительный охват</h3>
+                  </div>
+                  <span class="text-xs text-secondary">Опционально</span>
+                </div>
+
+                <div class="mt-4 space-y-3">
+                  <div class="rounded-[20px] border border-border bg-surface px-4 py-3 text-sm text-secondary">
+                    🔥 Больше показов в ленте — 99 ₽
+                  </div>
+                  <div class="rounded-[20px] border border-border bg-surface px-4 py-3 text-sm text-muted">
+                    ⏳ Автопродление на 72 часа — скоро
+                  </div>
+                </div>
               </div>
-              <button type="submit" class="sunrise-button w-full px-4 py-3">Опубликовать</button>
+
+              <div id="listing-submit" class="rounded-[28px] border border-border bg-elevated p-4">
+                <p class="text-xs uppercase tracking-[0.18em] text-muted">Публикация</p>
+                <p class="mt-2 text-sm leading-6 text-secondary">
+                  После отправки карточка сразу уйдёт на модерацию и получит публичную ссылку.
+                </p>
+                <button type="submit" class="sunrise-button mt-4 w-full px-4 py-3">
+                  Опубликовать
+                </button>
+              </div>
             </.form>
           </div>
         </section>

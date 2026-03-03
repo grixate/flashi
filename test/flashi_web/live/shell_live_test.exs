@@ -20,6 +20,12 @@ defmodule FlashiWeb.ShellLiveTest do
 
     {:ok, view, _html} = live(conn, ~p"/listings/new")
 
+    listing_html = render(view)
+
+    assert listing_html =~ "Создать объявление"
+    assert listing_html =~ "Основная информация"
+    assert listing_html =~ "Дополнительный охват"
+
     form_data = %{
       "category_id" => category.id,
       "title" => "Sony WH-1000XM5",
