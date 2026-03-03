@@ -74,6 +74,32 @@ defmodule Flashi.Workers.PromptDealRating do
   end
 end
 
+defmodule Flashi.Workers.CloseStalePendingDeal do
+  @moduledoc false
+
+  use Oban.Worker, queue: :notifications, max_attempts: 5
+
+  alias Flashi.Trust
+
+  @impl Oban.Worker
+  def perform(%Oban.Job{args: %{"deal_id" => deal_id}}) do
+    case Trust.get_deal(deal_id) do
+      nil ->
+        :ok
+
+      %{status: :pending_buyer_confirmation, seller: seller} = deal when not is_nil(seller) ->
+        case Trust.finalize_unverified(deal, seller) do
+          {:ok, _updated_deal} -> :ok
+          {:error, :invalid_state} -> :ok
+          {:error, :forbidden} -> :ok
+        end
+
+      _deal ->
+        :ok
+    end
+  end
+end
+
 defmodule Flashi.Workers.ExpireListing do
   @moduledoc false
 

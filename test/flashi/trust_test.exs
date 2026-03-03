@@ -273,6 +273,44 @@ defmodule Flashi.TrustTest do
     assert hd(Notifications.list_notifications(buyer)).type == :deal_rating_requested
   end
 
+  test "stale pending deal worker auto-closes an unconfirmed deal" do
+    seller = user_fixture(%{email: "trust-auto-close-seller@example.com"})
+    buyer = user_fixture(%{email: "trust-auto-close-buyer@example.com"})
+    category = category_fixture()
+
+    {:ok, listing} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "Insta360 X4",
+        "description" => "Экшн-камера с двумя батареями",
+        "price" => "41000",
+        "price_type" => "fixed",
+        "condition" => "like_new",
+        "city" => "moscow"
+      })
+
+    listing = Catalog.get_listing!(listing.id)
+
+    assert {:ok, conversation} = Messaging.flash_interest(listing, buyer)
+    Notifications.mark_all_read(buyer)
+    assert {:ok, deal} = Trust.mark_listing_sold(conversation, seller)
+    Notifications.mark_all_read(buyer)
+
+    assert :ok =
+             Flashi.Workers.CloseStalePendingDeal.perform(%Oban.Job{
+               args: %{"deal_id" => deal.id}
+             })
+
+    refreshed_deal = Trust.get_deal(deal.id)
+    seller_after = Repo.get!(User, seller.id)
+    buyer_after = Repo.get!(User, buyer.id)
+
+    assert refreshed_deal.status == :unverified
+    assert seller_after.deal_count == 1
+    assert buyer_after.deal_count == 1
+    assert hd(Notifications.list_notifications(buyer)).type == :deal_unverified
+  end
+
   defp user_fixture(attrs) do
     unique = System.unique_integer([:positive])
 

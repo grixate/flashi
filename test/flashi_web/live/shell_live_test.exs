@@ -454,6 +454,7 @@ defmodule FlashiWeb.ShellLiveTest do
 
     render_click(seller_view, "mark_listing_sold")
     assert render(seller_view) =~ "Напомнить покупателю"
+    assert render(seller_view) =~ "Автозакрытие"
 
     render_click(seller_view, "send_deal_reminder")
 

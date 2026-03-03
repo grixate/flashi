@@ -1402,6 +1402,9 @@ defmodule FlashiWeb.ShellLive do
               <p class="mt-1 text-xs text-secondary">
                 <%= deal_timing_copy(@conversation_deal) %>
               </p>
+              <p :if={deal_deadline_copy(@conversation_deal)} class="mt-1 text-xs text-muted">
+                <%= deal_deadline_copy(@conversation_deal) %>
+              </p>
               <p :if={deal_rating_copy(@conversation_deal)} class="mt-2 text-xs text-secondary">
                 <%= deal_rating_copy(@conversation_deal) %>
               </p>
@@ -2438,7 +2441,8 @@ defmodule FlashiWeb.ShellLive do
          current_user
        )
        when not is_nil(current_user) and buyer_id == current_user.id,
-       do: "Продавец отметил лот как проданный. Подтвердите сделку, если товар передан."
+       do:
+         "Продавец отметил лот как проданный. Подтвердите сделку, если товар передан, иначе через 24 часа она закроется автоматически."
 
   defp deal_status_banner(
          %{status: :pending_buyer_confirmation, seller_id: seller_id},
@@ -2471,6 +2475,14 @@ defmodule FlashiWeb.ShellLive do
     do: "Отмечена продавцом #{chat_timestamp(marked_at)}"
 
   defp deal_timing_copy(_deal), do: "Статус сделки обновится после следующего шага."
+
+  defp deal_deadline_copy(%{
+         status: :pending_buyer_confirmation,
+         seller_marked_sold_at: %DateTime{} = marked_at
+       }),
+       do: "Автозакрытие #{chat_timestamp(DateTime.add(marked_at, 24 * 60 * 60, :second))}"
+
+  defp deal_deadline_copy(_deal), do: nil
 
   defp deal_rating_copy(%{buyer_rating: rating}) when is_integer(rating),
     do: "Оценка продавцу: #{rating} ★"

@@ -103,6 +103,7 @@ defmodule Flashi.Trust do
           {:ok, deal} ->
             _ = Notifications.notify_deal_pending_confirmation(deal)
             enqueue_pending_deal_reminder(deal)
+            enqueue_pending_deal_auto_close(deal)
             {:ok, deal}
 
           {:error, %Ecto.Changeset{} = changeset} ->
@@ -294,6 +295,23 @@ defmodule Flashi.Trust do
     else
       %{deal_id: deal.id}
       |> Flashi.Workers.RemindPendingDeal.new(scheduled_at: scheduled_at)
+      |> Oban.insert()
+    end
+
+    :ok
+  end
+
+  defp enqueue_pending_deal_auto_close(%Deal{} = deal) do
+    scheduled_at =
+      deal.seller_marked_sold_at
+      |> Kernel.||(DateTime.utc_now())
+      |> DateTime.add(24 * 60 * 60, :second)
+
+    if inline_oban_testing?() and DateTime.compare(scheduled_at, DateTime.utc_now()) == :gt do
+      :ok
+    else
+      %{deal_id: deal.id}
+      |> Flashi.Workers.CloseStalePendingDeal.new(scheduled_at: scheduled_at)
       |> Oban.insert()
     end
 
