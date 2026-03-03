@@ -1,0 +1,24 @@
+defmodule Flashi.AccountsTest do
+  use Flashi.DataCase, async: true
+
+  alias Flashi.Accounts
+
+  test "create and consume email magic link provisions a user once" do
+    assert {:ok, raw_token} = Accounts.create_email_login_token("seller@example.com")
+
+    assert {:ok, created_user, :created} = Accounts.consume_email_login_token(raw_token)
+    assert created_user.email == "seller@example.com"
+
+    assert {:error, :invalid_or_expired} = Accounts.consume_email_login_token(raw_token)
+  end
+
+  test "consuming a new token for the same email reuses the existing user" do
+    assert {:ok, first_token} = Accounts.create_email_login_token("buyer@example.com")
+    assert {:ok, first_user, :created} = Accounts.consume_email_login_token(first_token)
+
+    assert {:ok, second_token} = Accounts.create_email_login_token("buyer@example.com")
+    assert {:ok, second_user, :existing} = Accounts.consume_email_login_token(second_token)
+
+    assert second_user.id == first_user.id
+  end
+end
