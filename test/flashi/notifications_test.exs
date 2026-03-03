@@ -114,6 +114,28 @@ defmodule Flashi.NotificationsTest do
     assert hd(Notifications.list_notifications(seller)).type == :listing_revision_rejected
   end
 
+  test "followers receive a notification when a seller posts a new approved listing" do
+    seller =
+      user_fixture(%{email: "seller-followed@example.com", display_name: "Followed Seller"})
+
+    follower = user_fixture(%{email: "follower@example.com", display_name: "Follower User"})
+    category = category_fixture()
+
+    assert {:ok, _follow} = Notifications.follow_seller(follower, seller)
+    assert Notifications.following?(follower, seller)
+    assert Notifications.follower_count(seller) == 1
+
+    _listing = listing_fixture(seller, category)
+
+    follower_notifications = Notifications.list_notifications(follower)
+
+    assert Enum.any?(follower_notifications, &(&1.type == :followed_seller_posted))
+
+    assert :ok = Notifications.unfollow_seller(follower, seller)
+    refute Notifications.following?(follower, seller)
+    assert Notifications.follower_count(seller) == 0
+  end
+
   defp user_fixture(attrs) do
     unique = System.unique_integer([:positive])
 

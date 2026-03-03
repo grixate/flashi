@@ -736,6 +736,7 @@ defmodule Flashi.Catalog do
       {:ok, updated_listing} ->
         enqueue_expiration(updated_listing, expires_at)
         _ = Notifications.notify_listing_approved(updated_listing)
+        _ = Notifications.notify_followers_about_listing(get_listing!(updated_listing.id))
         {:ok, updated_listing}
 
       {:error, changeset} ->

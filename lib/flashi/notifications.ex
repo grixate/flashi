@@ -7,7 +7,7 @@ defmodule Flashi.Notifications do
 
   alias Flashi.Catalog.{Listing, ListingRevision}
   alias Flashi.Messaging.{Conversation, Message}
-  alias Flashi.Notifications.Notification
+  alias Flashi.Notifications.{Follow, Notification}
   alias Flashi.Repo
 
   @spec list_notifications(Flashi.Accounts.User.t() | nil) :: [Notification.t()]
@@ -44,6 +44,57 @@ defmodule Flashi.Notifications do
     |> Repo.update_all(set: [read_at: now])
 
     :ok
+  end
+
+  @spec follow_seller(Flashi.Accounts.User.t(), Flashi.Accounts.User.t()) ::
+          {:ok, Follow.t()} | {:error, :cannot_follow_self | Ecto.Changeset.t()}
+  def follow_seller(follower, seller) do
+    cond do
+      follower.id == seller.id ->
+        {:error, :cannot_follow_self}
+
+      true ->
+        case get_follow(follower.id, seller.id) do
+          %Follow{} = follow ->
+            {:ok, follow}
+
+          nil ->
+            %Follow{}
+            |> Follow.changeset(%{follower_id: follower.id, seller_id: seller.id})
+            |> Repo.insert()
+        end
+    end
+  end
+
+  @spec unfollow_seller(Flashi.Accounts.User.t(), Flashi.Accounts.User.t()) ::
+          :ok | {:error, :cannot_follow_self}
+  def unfollow_seller(follower, seller) do
+    if follower.id == seller.id do
+      {:error, :cannot_follow_self}
+    else
+      Follow
+      |> where([follow], follow.follower_id == ^follower.id and follow.seller_id == ^seller.id)
+      |> Repo.delete_all()
+
+      :ok
+    end
+  end
+
+  @spec following?(Flashi.Accounts.User.t() | nil, Flashi.Accounts.User.t() | nil) :: boolean()
+  def following?(nil, _seller), do: false
+  def following?(_follower, nil), do: false
+
+  def following?(follower, seller) do
+    not is_nil(get_follow(follower.id, seller.id))
+  end
+
+  @spec follower_count(Flashi.Accounts.User.t() | nil) :: non_neg_integer()
+  def follower_count(nil), do: 0
+
+  def follower_count(seller) do
+    Follow
+    |> where([follow], follow.seller_id == ^seller.id)
+    |> Repo.aggregate(:count, :id)
   end
 
   @spec notify_new_interest(Conversation.t()) ::
@@ -168,6 +219,32 @@ defmodule Flashi.Notifications do
     })
   end
 
+  @spec notify_followers_about_listing(Listing.t()) :: :ok
+  def notify_followers_about_listing(%Listing{} = listing) do
+    seller_name = notification_actor_name(listing.user)
+
+    Follow
+    |> where([follow], follow.seller_id == ^listing.user_id)
+    |> select([follow], follow.follower_id)
+    |> Repo.all()
+    |> Enum.each(fn follower_id ->
+      _ =
+        create_notification(%{
+          user_id: follower_id,
+          actor_user_id: listing.user_id,
+          type: :followed_seller_posted,
+          title: "Новый лот у продавца",
+          body: "#{seller_name} опубликовал(а) новое объявление «#{listing.title}».",
+          data: %{
+            "listing_id" => listing.id,
+            "path" => "/listings/#{listing.id}"
+          }
+        })
+    end)
+
+    :ok
+  end
+
   @spec subscribe_user(Flashi.Accounts.User.t() | nil) :: :ok
   def subscribe_user(nil), do: :ok
 
@@ -176,6 +253,12 @@ defmodule Flashi.Notifications do
   end
 
   def user_topic(user_id), do: "user:#{user_id}:notifications"
+
+  defp get_follow(follower_id, seller_id) do
+    Follow
+    |> where([follow], follow.follower_id == ^follower_id and follow.seller_id == ^seller_id)
+    |> Repo.one()
+  end
 
   defp create_notification(attrs) do
     %Notification{}

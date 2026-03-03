@@ -158,6 +158,31 @@ defmodule FlashiWeb.ShellLiveTest do
     assert render(buyer_chat_view) =~ "Отправлено"
   end
 
+  test "public profile allows following and unfollowing a seller", %{conn: conn} do
+    seller =
+      user_fixture(%{email: "seller-profile-follow@example.com", display_name: "Seller Profile"})
+
+    follower =
+      user_fixture(%{email: "follower-profile@example.com", display_name: "Follower Profile"})
+
+    conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(follower)
+
+    {:ok, view, html} = live(conn, ~p"/users/#{seller.id}")
+
+    assert html =~ "Подписаться"
+    assert html =~ "Подписчики: 0"
+
+    render_click(view, "follow_seller")
+
+    assert render(view) =~ "Вы подписаны"
+    assert render(view) =~ "Подписчики: 1"
+
+    render_click(view, "unfollow_seller")
+
+    assert render(view) =~ "Подписаться"
+    assert render(view) =~ "Подписчики: 0"
+  end
+
   defp user_fixture(attrs \\ %{}) do
     unique = System.unique_integer([:positive])
 

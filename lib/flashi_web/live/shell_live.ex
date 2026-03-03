@@ -83,6 +83,7 @@ defmodule FlashiWeb.ShellLive do
        conversation_title: nil,
        conversations: [],
        feed_cards: [],
+       follows_public_user: false,
        listings: [],
        listing: nil,
        latest_revision: nil,
@@ -90,6 +91,7 @@ defmodule FlashiWeb.ShellLive do
        messages: [],
        notifications: [],
        public_user: nil,
+       public_user_follower_count: 0,
        profile_listings: [],
        revision_form: nil,
        search_query: "",
@@ -175,7 +177,22 @@ defmodule FlashiWeb.ShellLive do
               else: []
             )
 
-          {%{public_user: public_user, profile_listings: profile_listings}, base_copy}
+          {follow_state, follower_count} =
+            if public_user do
+              {
+                Notifications.following?(socket.assigns.current_user, public_user),
+                Notifications.follower_count(public_user)
+              }
+            else
+              {false, 0}
+            end
+
+          {%{
+             public_user: public_user,
+             public_user_follower_count: follower_count,
+             follows_public_user: follow_state,
+             profile_listings: profile_listings
+           }, base_copy}
 
         _ ->
           {%{}, base_copy}
@@ -238,6 +255,53 @@ defmodule FlashiWeb.ShellLive do
                 {:noreply, put_flash(socket, :error, "Не удалось открыть диалог.")}
             end
         end
+    end
+  end
+
+  def handle_event("follow_seller", _params, socket) do
+    case socket.assigns do
+      %{current_user: nil} ->
+        {:noreply, redirect(socket, to: ~p"/login")}
+
+      %{current_user: current_user, public_user: public_user} when not is_nil(public_user) ->
+        case Notifications.follow_seller(current_user, public_user) do
+          {:ok, _follow} ->
+            {:noreply,
+             socket
+             |> refresh_public_user_profile()
+             |> put_flash(:info, "Вы подписались на продавца.")}
+
+          {:error, :cannot_follow_self} ->
+            {:noreply, put_flash(socket, :error, "Нельзя подписаться на свой профиль.")}
+
+          {:error, %Ecto.Changeset{}} ->
+            {:noreply, put_flash(socket, :error, "Не удалось сохранить подписку.")}
+        end
+
+      _ ->
+        {:noreply, put_flash(socket, :error, "Профиль недоступен.")}
+    end
+  end
+
+  def handle_event("unfollow_seller", _params, socket) do
+    case socket.assigns do
+      %{current_user: nil} ->
+        {:noreply, redirect(socket, to: ~p"/login")}
+
+      %{current_user: current_user, public_user: public_user} when not is_nil(public_user) ->
+        case Notifications.unfollow_seller(current_user, public_user) do
+          :ok ->
+            {:noreply,
+             socket
+             |> refresh_public_user_profile()
+             |> put_flash(:info, "Подписка снята.")}
+
+          {:error, :cannot_follow_self} ->
+            {:noreply, put_flash(socket, :error, "Нельзя отписаться от своего профиля.")}
+        end
+
+      _ ->
+        {:noreply, put_flash(socket, :error, "Профиль недоступен.")}
     end
   end
 
@@ -1120,14 +1184,49 @@ defmodule FlashiWeb.ShellLive do
           </div>
 
           <div class="rounded-[32px] border border-border bg-surface p-5">
-            <p class="text-xs uppercase tracking-[0.22em] text-muted">Продавец</p>
-            <h2 class="mt-2 text-xl font-semibold text-primary"><%= @public_user.display_name %></h2>
-            <p class="mt-2 text-sm text-secondary"><%= @public_user.city %></p>
-            <p class="mt-1 text-sm text-secondary">
-              <%= if @public_user.average_rating,
-                do: "#{@public_user.average_rating} ★",
-                else: "Новый продавец" %>
-            </p>
+            <div class="flex items-start justify-between gap-4">
+              <div>
+                <p class="text-xs uppercase tracking-[0.22em] text-muted">Продавец</p>
+                <h2 class="mt-2 text-xl font-semibold text-primary">
+                  <%= @public_user.display_name %>
+                </h2>
+                <p class="mt-2 text-sm text-secondary"><%= @public_user.city %></p>
+                <p class="mt-1 text-sm text-secondary">
+                  <%= if @public_user.average_rating,
+                    do: "#{@public_user.average_rating} ★",
+                    else: "Новый продавец" %>
+                </p>
+                <p class="mt-1 text-sm text-secondary">
+                  Подписчики: <%= @public_user_follower_count %>
+                </p>
+              </div>
+
+              <button
+                :if={@current_user && @current_user.id != @public_user.id && !@follows_public_user}
+                type="button"
+                phx-click="follow_seller"
+                class="sunrise-button px-4 py-3"
+              >
+                Подписаться
+              </button>
+
+              <button
+                :if={@current_user && @current_user.id != @public_user.id && @follows_public_user}
+                type="button"
+                phx-click="unfollow_seller"
+                class="rounded-[20px] border border-border bg-elevated px-4 py-3 text-sm font-medium text-primary"
+              >
+                Вы подписаны
+              </button>
+
+              <.link
+                :if={is_nil(@current_user)}
+                navigate={~p"/login"}
+                class="rounded-[20px] border border-border px-4 py-3 text-sm font-medium text-secondary"
+              >
+                Войти
+              </.link>
+            </div>
           </div>
 
           <div class="rounded-[32px] border border-border bg-surface p-5">
@@ -1437,6 +1536,22 @@ defmodule FlashiWeb.ShellLive do
     |> assign(:listing, listing)
     |> assign(:latest_revision, Catalog.get_latest_listing_revision(listing))
     |> assign(:revision_form, build_revision_form(listing, socket.assigns.current_user))
+  end
+
+  defp refresh_public_user_profile(%{assigns: %{public_user: nil}} = socket), do: socket
+
+  defp refresh_public_user_profile(socket) do
+    public_user = Accounts.get_user(socket.assigns.public_user.id)
+    profile_listings = Catalog.list_user_listings(public_user, status: :active)
+
+    socket
+    |> assign(:public_user, public_user)
+    |> assign(:profile_listings, profile_listings)
+    |> assign(
+      :follows_public_user,
+      Notifications.following?(socket.assigns.current_user, public_user)
+    )
+    |> assign(:public_user_follower_count, Notifications.follower_count(public_user))
   end
 
   defp owner_listing(socket) do
