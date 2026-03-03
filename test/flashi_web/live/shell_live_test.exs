@@ -4,7 +4,9 @@ defmodule FlashiWeb.ShellLiveTest do
   import Phoenix.LiveViewTest
 
   alias Flashi.Accounts.User
+  alias Flashi.Catalog
   alias Flashi.Catalog.Category
+  alias Flashi.Messaging
   alias Flashi.Repo
   alias FlashiWeb.UserAuth
 
@@ -50,6 +52,73 @@ defmodule FlashiWeb.ShellLiveTest do
     conn = get(conn, ~p"/")
 
     assert html_response(conn, 200) =~ "DJI Osmo Pocket 3"
+  end
+
+  test "buyer can open a chat from an active listing", %{conn: conn} do
+    seller = user_fixture(%{email: "seller-live-chat@example.com", display_name: "Seller Live"})
+    buyer = user_fixture(%{email: "buyer-live-chat@example.com", display_name: "Buyer Live"})
+    category = category_fixture()
+
+    {:ok, listing} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "PlayStation 5 Slim",
+        "description" => "С двумя геймпадами и коробкой",
+        "price" => "45000",
+        "price_type" => "fixed",
+        "condition" => "like_new",
+        "city" => "moscow"
+      })
+
+    conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(buyer)
+
+    {:ok, view, _html} = live(conn, ~p"/listings/#{listing.id}")
+
+    render_click(view, "flash_interest", %{"listing_id" => listing.id})
+
+    redirected_path =
+      case assert_redirect(view) do
+        {path, _flash} -> path
+        path -> path
+      end
+
+    assert redirected_path =~ ~r|^/chats/.+$|
+
+    {:ok, _chat_view, html} = live(conn, redirected_path)
+
+    assert html =~ "PlayStation 5 Slim"
+    assert html =~ "Seller Live"
+  end
+
+  test "notifications page renders real notification data", %{conn: conn} do
+    seller =
+      user_fixture(%{email: "seller-notifications-live@example.com", display_name: "Seller Bell"})
+
+    buyer =
+      user_fixture(%{email: "buyer-notifications-live@example.com", display_name: "Buyer Bell"})
+
+    category = category_fixture()
+
+    {:ok, listing} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "GoPro Hero 12",
+        "description" => "С коробкой и дополнительным аккумулятором",
+        "price" => "29000",
+        "price_type" => "fixed",
+        "condition" => "like_new",
+        "city" => "moscow"
+      })
+
+    assert {:ok, _conversation} =
+             Messaging.flash_interest(Catalog.get_listing!(listing.id), buyer)
+
+    conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(seller)
+
+    {:ok, _view, html} = live(conn, ~p"/notifications")
+
+    assert html =~ "Новый интерес"
+    assert html =~ "Buyer Bell"
   end
 
   defp user_fixture(attrs \\ %{}) do

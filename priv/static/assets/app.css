@@ -1115,6 +1115,10 @@ body {
   max-width: 48rem;
 }
 
+.max-w-\[85\%\] {
+  max-width: 85%;
+}
+
 .max-w-xl {
   max-width: 36rem;
 }
@@ -1181,6 +1185,10 @@ body {
 
 .items-center {
   align-items: center;
+}
+
+.justify-end {
+  justify-content: flex-end;
 }
 
 .justify-center {
@@ -1713,6 +1721,11 @@ body {
 
 .text-muted {
   color: var(--color-text-muted);
+}
+
+.text-orange-100 {
+  --tw-text-opacity: 1;
+  color: rgb(255 237 213 / var(--tw-text-opacity));
 }
 
 .text-orange-200 {

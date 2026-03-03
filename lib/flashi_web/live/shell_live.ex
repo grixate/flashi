@@ -3,8 +3,9 @@ defmodule FlashiWeb.ShellLive do
 
   use FlashiWeb, :live_view
 
-  alias Flashi.{Accounts, Catalog}
+  alias Flashi.{Accounts, Catalog, Messaging, Notifications}
   alias Flashi.Catalog.Listing
+  alias Flashi.Messaging.Message
 
   @sections %{
     admin: %{
@@ -62,6 +63,12 @@ defmodule FlashiWeb.ShellLive do
   @impl true
   def mount(_params, _session, socket) do
     changeset = Catalog.change_listing(%Listing{}, %{}, user: socket.assigns[:current_user])
+    message_changeset = Messaging.change_message(%Message{}, %{})
+
+    if connected?(socket) do
+      Messaging.subscribe_user(socket.assigns[:current_user])
+      Notifications.subscribe_user(socket.assigns[:current_user])
+    end
 
     {:ok,
      assign(socket,
@@ -69,16 +76,26 @@ defmodule FlashiWeb.ShellLive do
        conditions: Catalog.condition_options(),
        price_types: Catalog.price_type_options(),
        share_targets: Catalog.share_target_options(),
+       chat_rows: [],
+       conversation: nil,
+       conversation_counterpart: nil,
+       conversation_listing_status: nil,
+       conversation_title: nil,
+       conversations: [],
        feed_cards: [],
        listings: [],
        listing: nil,
        latest_revision: nil,
+       message_form: to_form(message_changeset, as: :message),
+       messages: [],
+       notifications: [],
        public_user: nil,
        profile_listings: [],
        revision_form: nil,
        search_query: "",
+       subscribed_conversation_id: nil,
        identity_tiers: Accounts.identity_tiers(),
-       notification_count: 3,
+       notification_count: Notifications.unread_count(socket.assigns[:current_user]),
        page_copy: Map.fetch!(@sections, :feed),
        listing_form: to_form(changeset, as: :listing),
        current_user: socket.assigns[:current_user],
@@ -107,6 +124,17 @@ defmodule FlashiWeb.ShellLive do
         :create_listing ->
           changeset = Catalog.change_listing(%Listing{}, %{}, user: socket.assigns.current_user)
           {%{listing_form: to_form(changeset, as: :listing)}, base_copy}
+
+        :notifications ->
+          {%{notifications: Notifications.list_notifications(socket.assigns.current_user)},
+           base_copy}
+
+        :chats ->
+          {conversations, chat_rows} = chat_assigns(socket.assigns.current_user)
+          {%{conversations: conversations, chat_rows: chat_rows}, base_copy}
+
+        :chat_thread ->
+          {load_chat_thread_assigns(socket, params["id"]), base_copy}
 
         :listing ->
           listing =
@@ -157,7 +185,8 @@ defmodule FlashiWeb.ShellLive do
      socket
      |> assign(assigns)
      |> assign(:page_copy, page_copy)
-     |> assign(:page_title, page_copy.title)}
+     |> assign(:page_title, page_copy.title)
+     |> maybe_subscribe_to_conversation(assigns)}
   end
 
   @impl true
@@ -181,6 +210,86 @@ defmodule FlashiWeb.ShellLive do
       {:error, changeset} ->
         {:noreply, assign(socket, :listing_form, to_form(changeset, as: :listing))}
     end
+  end
+
+  def handle_event("flash_interest", %{"listing_id" => listing_id}, socket) do
+    case socket.assigns.current_user do
+      nil ->
+        {:noreply, redirect(socket, to: ~p"/login")}
+
+      user ->
+        case Catalog.get_listing(listing_id) do
+          nil ->
+            {:noreply, put_flash(socket, :error, "Объявление не найдено.")}
+
+          listing ->
+            case Messaging.flash_interest(listing, user) do
+              {:ok, conversation} ->
+                {:noreply, push_navigate(socket, to: ~p"/chats/#{conversation.id}")}
+
+              {:error, :own_listing} ->
+                {:noreply, put_flash(socket, :error, "Нельзя открыть чат со своим объявлением.")}
+
+              {:error, :listing_unavailable} ->
+                {:noreply,
+                 put_flash(socket, :error, "Новые чаты доступны только для активных объявлений.")}
+
+              {:error, %Ecto.Changeset{}} ->
+                {:noreply, put_flash(socket, :error, "Не удалось открыть диалог.")}
+            end
+        end
+    end
+  end
+
+  def handle_event("validate_message", %{"message" => attrs}, socket) do
+    changeset =
+      %Message{}
+      |> Messaging.change_message(message_form_attrs(socket, attrs))
+      |> Map.put(:action, :validate)
+
+    {:noreply, assign(socket, :message_form, to_form(changeset, as: :message))}
+  end
+
+  def handle_event("send_message", %{"message" => attrs}, socket) do
+    case chat_participant(socket) do
+      nil ->
+        {:noreply, put_flash(socket, :error, "Диалог недоступен.")}
+
+      conversation ->
+        case Messaging.create_message(conversation, socket.assigns.current_user, attrs) do
+          {:ok, _message} ->
+            refreshed_socket =
+              socket
+              |> refresh_chat_thread(conversation.id)
+              |> assign(:message_form, empty_message_form())
+
+            {:noreply, refreshed_socket}
+
+          {:error, %Ecto.Changeset{} = changeset} ->
+            {:noreply,
+             assign(
+               socket,
+               :message_form,
+               to_form(%{changeset | action: :validate}, as: :message)
+             )}
+
+          {:error, :forbidden} ->
+            {:noreply, put_flash(socket, :error, "Вы не участник этого диалога.")}
+
+          {:error, :conversation_closed} ->
+            {:noreply, put_flash(socket, :error, "Диалог закрыт для новых сообщений.")}
+        end
+    end
+  end
+
+  def handle_event("mark_all_notifications_read", _params, socket) do
+    Notifications.mark_all_read(socket.assigns.current_user)
+
+    {:noreply,
+     socket
+     |> assign(:notifications, Notifications.list_notifications(socket.assigns.current_user))
+     |> assign(:notification_count, Notifications.unread_count(socket.assigns.current_user))
+     |> put_flash(:info, "Все уведомления отмечены прочитанными.")}
   end
 
   def handle_event("share_listing", %{"target" => target}, socket) do
@@ -309,6 +418,43 @@ defmodule FlashiWeb.ShellLive do
   end
 
   @impl true
+  def handle_info({:conversation_updated, _conversation_id}, socket) do
+    if socket.assigns.live_action == :chats and socket.assigns.current_user do
+      {conversations, chat_rows} = chat_assigns(socket.assigns.current_user)
+      {:noreply, assign(socket, conversations: conversations, chat_rows: chat_rows)}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_info({:notification_created, _notification_id}, socket) do
+    socket =
+      socket
+      |> assign(:notification_count, Notifications.unread_count(socket.assigns.current_user))
+
+    if socket.assigns.live_action == :notifications and socket.assigns.current_user do
+      {:noreply,
+       assign(
+         socket,
+         :notifications,
+         Notifications.list_notifications(socket.assigns.current_user)
+       )}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_info({:message_created, _message_id}, socket) do
+    case socket.assigns do
+      %{live_action: :chat_thread, conversation: %{id: conversation_id}} ->
+        {:noreply, refresh_chat_thread(socket, conversation_id)}
+
+      _ ->
+        {:noreply, socket}
+    end
+  end
+
+  @impl true
   def render(assigns) do
     ~H"""
     <div class="flashi-shell">
@@ -400,7 +546,13 @@ defmodule FlashiWeb.ShellLive do
                       <%= card.timer %>
                     </p>
                   </div>
-                  <button type="button" class="sunrise-button px-4 py-3" disabled={!@current_user}>
+                  <button
+                    type="button"
+                    class="sunrise-button px-4 py-3"
+                    phx-click="flash_interest"
+                    phx-value-listing_id={card.id}
+                    disabled={!@current_user}
+                  >
                     Заинтересован
                   </button>
                 </div>
@@ -584,6 +736,8 @@ defmodule FlashiWeb.ShellLive do
                 :if={!(@current_user && @current_user.id == @listing.user_id)}
                 type="button"
                 class="sunrise-button px-4 py-3"
+                phx-click="flash_interest"
+                phx-value-listing_id={@listing.id}
                 disabled={!@current_user || @listing.status != :active}
               >
                 ⚡ Написать
@@ -715,6 +869,124 @@ defmodule FlashiWeb.ShellLive do
         <section :if={@live_action == :listing_pending and is_nil(@listing)} class="space-y-4">
           <div class="rounded-[32px] border border-border bg-surface p-5 text-sm text-secondary">
             Объявление не найдено.
+          </div>
+        </section>
+
+        <section :if={@live_action == :notifications} class="space-y-4">
+          <div class="rounded-[32px] border border-border bg-elevated p-5">
+            <div class="flex items-center justify-between gap-3">
+              <p class="text-sm leading-6 text-secondary"><%= @page_copy.subtitle %></p>
+              <button
+                type="button"
+                phx-click="mark_all_notifications_read"
+                class="rounded-[20px] border border-border px-3 py-2 text-xs text-secondary"
+              >
+                Прочитать всё
+              </button>
+            </div>
+          </div>
+
+          <%= if @notifications == [] do %>
+            <div class="rounded-[32px] border border-border bg-surface p-5 text-sm text-secondary">
+              Пока нет уведомлений.
+            </div>
+          <% else %>
+            <div class="space-y-3">
+              <.notification_card :for={notification <- @notifications} notification={notification} />
+            </div>
+          <% end %>
+        </section>
+
+        <section :if={@live_action == :chats} class="space-y-4">
+          <div class="rounded-[32px] border border-border bg-elevated p-5">
+            <div class="flex items-center justify-between gap-3">
+              <p class="text-sm leading-6 text-secondary"><%= @page_copy.subtitle %></p>
+              <.link
+                navigate={~p"/notifications"}
+                class="rounded-[20px] border border-border px-3 py-2 text-xs text-secondary"
+              >
+                Уведомления
+              </.link>
+            </div>
+          </div>
+
+          <%= if @chat_rows == [] do %>
+            <div class="rounded-[32px] border border-border bg-surface p-5 text-sm text-secondary">
+              Пока нет диалогов. Откройте активное объявление и нажмите «Заинтересован».
+            </div>
+          <% else %>
+            <div class="space-y-3">
+              <.chat_summary :for={row <- @chat_rows} row={row} />
+            </div>
+          <% end %>
+        </section>
+
+        <section :if={@live_action == :chat_thread and @conversation} class="space-y-4">
+          <div class="rounded-[32px] border border-border bg-surface p-5">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <p class="text-xs uppercase tracking-[0.22em] text-muted">Диалог</p>
+                <h2 class="mt-2 text-xl font-semibold text-primary"><%= @conversation_title %></h2>
+                <p class="mt-1 text-sm text-secondary"><%= @conversation_counterpart %></p>
+              </div>
+              <span class="rounded-full border border-border px-3 py-1 text-xs text-secondary">
+                <%= @conversation_listing_status %>
+              </span>
+            </div>
+
+            <div class="mt-4 flex flex-wrap gap-3">
+              <.link
+                navigate={~p"/listings/#{@conversation.listing_id}"}
+                class="rounded-[20px] border border-border px-3 py-2 text-xs text-secondary"
+              >
+                Открыть объявление
+              </.link>
+              <.link
+                navigate={~p"/chats"}
+                class="rounded-[20px] border border-border px-3 py-2 text-xs text-secondary"
+              >
+                Назад к чатам
+              </.link>
+            </div>
+          </div>
+
+          <div class="rounded-[32px] border border-border bg-surface p-5">
+            <%= if @messages == [] do %>
+              <p class="text-sm text-secondary">
+                Диалог открыт. Напишите первое сообщение, чтобы договориться о сделке.
+              </p>
+            <% else %>
+              <div class="space-y-3">
+                <.message_bubble
+                  :for={message <- @messages}
+                  message={message}
+                  current_user={@current_user}
+                />
+              </div>
+            <% end %>
+          </div>
+
+          <div class="rounded-[32px] border border-border bg-surface p-5">
+            <.form
+              for={@message_form}
+              phx-change="validate_message"
+              phx-submit="send_message"
+              class="space-y-3"
+            >
+              <.input
+                field={@message_form[:body]}
+                type="textarea"
+                label="Сообщение"
+                placeholder="Например, смогу подъехать сегодня после 19:00"
+              />
+              <button type="submit" class="sunrise-button w-full px-4 py-3">Отправить</button>
+            </.form>
+          </div>
+        </section>
+
+        <section :if={@live_action == :chat_thread and is_nil(@conversation)} class="space-y-4">
+          <div class="rounded-[32px] border border-border bg-surface p-5 text-sm text-secondary">
+            Диалог не найден или недоступен.
           </div>
         </section>
 
@@ -876,6 +1148,8 @@ defmodule FlashiWeb.ShellLive do
             @live_action not in [
               :feed,
               :search,
+              :chats,
+              :chat_thread,
               :create_listing,
               :listing,
               :listing_pending,
@@ -972,6 +1246,105 @@ defmodule FlashiWeb.ShellLive do
         <span><%= Catalog.countdown_label(@listing) %></span>
       </div>
     </.link>
+    """
+  end
+
+  attr :row, :map, required: true
+
+  defp chat_summary(assigns) do
+    ~H"""
+    <.link
+      navigate={~p"/chats/#{@row.id}"}
+      class="block rounded-[24px] border border-border bg-surface p-4 transition hover:border-orange-400/30"
+    >
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <p class="text-sm font-semibold text-primary"><%= @row.listing_title %></p>
+          <p class="mt-1 text-xs text-secondary"><%= @row.counterpart %></p>
+        </div>
+        <span
+          :if={@row.unread_count > 0}
+          class="rounded-full bg-urgency px-2 py-1 text-[11px] font-semibold text-white"
+        >
+          <%= @row.unread_count %>
+        </span>
+      </div>
+
+      <p class="mt-3 text-sm leading-6 text-secondary"><%= @row.preview %></p>
+
+      <div class="mt-3 flex items-center justify-between gap-3 text-xs text-secondary">
+        <span><%= @row.listing_status %></span>
+        <span><%= @row.timestamp %></span>
+      </div>
+    </.link>
+    """
+  end
+
+  attr :message, :any, required: true
+  attr :current_user, :any, required: true
+
+  defp message_bubble(assigns) do
+    ~H"""
+    <div class={["flex", @message.sender_id == @current_user.id && "justify-end"]}>
+      <div class={[
+        "max-w-[85%] rounded-[24px] px-4 py-3",
+        @message.sender_id == @current_user.id &&
+          "bg-gradient-to-r from-sunriseFrom to-sunriseTo text-white",
+        @message.sender_id != @current_user.id && "bg-elevated text-primary"
+      ]}>
+        <p class="text-sm font-medium">
+          <%= @message.sender.display_name || @message.sender.email || "Пользователь" %>
+        </p>
+        <p class="mt-2 text-sm leading-6 whitespace-pre-line"><%= @message.body %></p>
+        <p class={[
+          "mt-2 text-[11px]",
+          @message.sender_id == @current_user.id && "text-orange-100",
+          @message.sender_id != @current_user.id && "text-secondary"
+        ]}>
+          <%= message_timestamp(@message.inserted_at) %>
+        </p>
+      </div>
+    </div>
+    """
+  end
+
+  attr :notification, :any, required: true
+
+  defp notification_card(assigns) do
+    path = notification_path(assigns.notification)
+    assigns = assign(assigns, :path, path)
+
+    ~H"""
+    <%= if @path do %>
+      <.link
+        navigate={@path}
+        class="block rounded-[24px] border border-border bg-surface p-4 transition hover:border-orange-400/30"
+      >
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <p class="text-sm font-semibold text-primary"><%= @notification.title %></p>
+            <p class="mt-1 text-xs text-secondary"><%= notification_state_copy(@notification) %></p>
+          </div>
+          <p class="text-[11px] text-muted">
+            <%= notification_timestamp(@notification.inserted_at) %>
+          </p>
+        </div>
+        <p class="mt-3 text-sm leading-6 text-secondary"><%= @notification.body %></p>
+      </.link>
+    <% else %>
+      <div class="rounded-[24px] border border-border bg-surface p-4">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <p class="text-sm font-semibold text-primary"><%= @notification.title %></p>
+            <p class="mt-1 text-xs text-secondary"><%= notification_state_copy(@notification) %></p>
+          </div>
+          <p class="text-[11px] text-muted">
+            <%= notification_timestamp(@notification.inserted_at) %>
+          </p>
+        </div>
+        <p class="mt-3 text-sm leading-6 text-secondary"><%= @notification.body %></p>
+      </div>
+    <% end %>
     """
   end
 
@@ -1080,6 +1453,147 @@ defmodule FlashiWeb.ShellLive do
       {:ok, tracked_listing} -> tracked_listing
     end
   end
+
+  defp maybe_subscribe_to_conversation(socket, %{
+         conversation: %{id: conversation_id} = conversation
+       }) do
+    if connected?(socket) and socket.assigns.subscribed_conversation_id != conversation_id do
+      Messaging.subscribe_conversation(conversation)
+      assign(socket, :subscribed_conversation_id, conversation_id)
+    else
+      socket
+    end
+  end
+
+  defp maybe_subscribe_to_conversation(socket, _assigns), do: socket
+
+  defp chat_assigns(nil), do: {[], []}
+
+  defp chat_assigns(user) do
+    conversations = Messaging.list_conversations(user)
+    {conversations, build_chat_rows(conversations, user)}
+  end
+
+  defp build_chat_rows(conversations, user) do
+    Enum.map(conversations, fn conversation ->
+      counterpart = Messaging.counterpart(conversation, user)
+
+      %{
+        id: conversation.id,
+        counterpart: counterpart.display_name || counterpart.email || "Пользователь",
+        listing_title: conversation.listing.title,
+        listing_status: listing_status_copy(conversation.listing.status),
+        preview:
+          conversation.last_message_preview || "Покупатель отметил интерес. Диалог открыт.",
+        timestamp: chat_timestamp(conversation.last_message_at || conversation.inserted_at),
+        unread_count: Messaging.unread_count(conversation, user)
+      }
+    end)
+  end
+
+  defp load_chat_thread_assigns(socket, conversation_id) do
+    user = socket.assigns.current_user
+
+    case user && Messaging.get_conversation_for_user(conversation_id, user) do
+      nil ->
+        %{
+          chat_rows: [],
+          conversation: nil,
+          conversation_counterpart: nil,
+          conversation_listing_status: nil,
+          conversation_title: nil,
+          conversations: [],
+          message_form: empty_message_form(),
+          messages: []
+        }
+
+      conversation ->
+        {:ok, conversation} = Messaging.mark_conversation_read(conversation, user)
+        {conversations, chat_rows} = chat_assigns(user)
+
+        %{
+          chat_rows: chat_rows,
+          conversation: conversation,
+          conversation_counterpart: chat_counterpart_label(conversation, user),
+          conversation_listing_status: listing_status_copy(conversation.listing.status),
+          conversation_title: conversation.listing.title,
+          conversations: conversations,
+          message_form: empty_message_form(),
+          messages: Messaging.list_messages(conversation)
+        }
+    end
+  end
+
+  defp refresh_chat_thread(socket, conversation_id) do
+    assigns = load_chat_thread_assigns(socket, conversation_id)
+
+    socket
+    |> assign(assigns)
+    |> maybe_subscribe_to_conversation(assigns)
+  end
+
+  defp chat_participant(socket) do
+    case socket.assigns do
+      %{current_user: user, conversation: conversation}
+      when not is_nil(user) and not is_nil(conversation) ->
+        conversation
+
+      _ ->
+        nil
+    end
+  end
+
+  defp empty_message_form do
+    %Message{}
+    |> Messaging.change_message(%{})
+    |> to_form(as: :message)
+  end
+
+  defp message_form_attrs(socket, attrs) do
+    attrs =
+      Enum.into(attrs, %{}, fn {key, value} ->
+        {to_string(key), value}
+      end)
+
+    case socket.assigns do
+      %{conversation: %{id: conversation_id}, current_user: %{id: user_id}} ->
+        attrs
+        |> Map.put("conversation_id", conversation_id)
+        |> Map.put("sender_id", user_id)
+
+      _ ->
+        attrs
+    end
+  end
+
+  defp chat_counterpart_label(conversation, user) do
+    counterpart = Messaging.counterpart(conversation, user)
+    counterpart.display_name || counterpart.email || "Пользователь"
+  end
+
+  defp listing_status_copy(:pending_moderation), do: "На модерации"
+  defp listing_status_copy(:active), do: "Активно"
+  defp listing_status_copy(:flagged), do: "Ручная проверка"
+  defp listing_status_copy(:expired), do: "Истекло"
+  defp listing_status_copy(:sold), do: "Продано"
+  defp listing_status_copy(:removed), do: "Скрыто"
+  defp listing_status_copy(_status), do: "Без статуса"
+
+  defp chat_timestamp(nil), do: "Новый интерес"
+
+  defp chat_timestamp(timestamp) do
+    Calendar.strftime(timestamp, "%d.%m %H:%M")
+  end
+
+  defp message_timestamp(timestamp), do: chat_timestamp(timestamp)
+
+  defp notification_path(%{data: %{"path" => path}}) when is_binary(path), do: path
+  defp notification_path(_notification), do: nil
+
+  defp notification_state_copy(%{read_at: nil}), do: "Непрочитано"
+  defp notification_state_copy(_notification), do: "Прочитано"
+
+  defp notification_timestamp(timestamp), do: chat_timestamp(timestamp)
 
   defp shareable_listing?(nil), do: false
 

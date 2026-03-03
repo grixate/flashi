@@ -10,16 +10,8 @@ defmodule Flashi.Search do
   @moduledoc "Search and faceting boundary."
 end
 
-defmodule Flashi.Messaging do
-  @moduledoc "Conversation, messaging, and presence boundary."
-end
-
 defmodule Flashi.Trust do
   @moduledoc "Deals, ratings, and seller reputation boundary."
-end
-
-defmodule Flashi.Notifications do
-  @moduledoc "Notification delivery and preference boundary."
 end
 
 defmodule Flashi.Billing do
