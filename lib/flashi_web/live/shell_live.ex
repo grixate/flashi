@@ -83,6 +83,7 @@ defmodule FlashiWeb.ShellLive do
        conversation_title: nil,
        conversations: [],
        feed_cards: [],
+       followed_sellers: [],
        follows_public_user: false,
        listings: [],
        listing: nil,
@@ -174,6 +175,12 @@ defmodule FlashiWeb.ShellLive do
 
           {%{profile_listings: if(user, do: Catalog.list_user_listings(user), else: [])},
            base_copy}
+
+        :settings ->
+          {%{
+             saved_searches: Notifications.list_saved_searches(socket.assigns.current_user),
+             followed_sellers: Notifications.list_followed_sellers(socket.assigns.current_user)
+           }, base_copy}
 
         :user ->
           public_user = Accounts.get_user(params["id"])
@@ -348,6 +355,31 @@ defmodule FlashiWeb.ShellLive do
 
       _ ->
         {:noreply, put_flash(socket, :error, "Профиль недоступен.")}
+    end
+  end
+
+  def handle_event("unfollow_followed_seller", %{"seller_id" => seller_id}, socket) do
+    case socket.assigns.current_user do
+      nil ->
+        {:noreply, redirect(socket, to: ~p"/login")}
+
+      current_user ->
+        case Accounts.get_user(seller_id) do
+          nil ->
+            {:noreply, put_flash(socket, :error, "Продавец не найден.")}
+
+          seller ->
+            case Notifications.unfollow_seller(current_user, seller) do
+              :ok ->
+                {:noreply,
+                 socket
+                 |> assign(:followed_sellers, Notifications.list_followed_sellers(current_user))
+                 |> put_flash(:info, "Подписка снята.")}
+
+              {:error, :cannot_follow_self} ->
+                {:noreply, put_flash(socket, :error, "Нельзя отписаться от своего профиля.")}
+            end
+        end
     end
   end
 
@@ -1300,6 +1332,82 @@ defmodule FlashiWeb.ShellLive do
                 Выйти из профиля
               </button>
             </.form>
+          </div>
+
+          <div class="rounded-[32px] border border-border bg-surface p-5">
+            <div class="flex items-center justify-between gap-3">
+              <h2 class="text-lg font-semibold text-primary">Подписки</h2>
+              <span class="text-xs text-muted"><%= length(@followed_sellers) %></span>
+            </div>
+
+            <%= if @followed_sellers == [] do %>
+              <p class="mt-3 text-sm text-secondary">
+                Пока нет подписок. Подпишитесь на продавца из его публичного профиля.
+              </p>
+            <% else %>
+              <div class="mt-4 space-y-3">
+                <div
+                  :for={follow <- @followed_sellers}
+                  class="flex items-center justify-between gap-3 rounded-[24px] border border-border bg-elevated p-4"
+                >
+                  <div class="min-w-0">
+                    <.link
+                      navigate={~p"/users/#{follow.seller_id}"}
+                      class="text-sm font-medium text-primary"
+                    >
+                      <%= follow.seller.display_name %>
+                    </.link>
+                    <p class="mt-1 text-xs text-secondary"><%= follow.seller.city %></p>
+                  </div>
+                  <button
+                    type="button"
+                    phx-click="unfollow_followed_seller"
+                    phx-value-seller_id={follow.seller_id}
+                    class="rounded-[20px] border border-border px-3 py-2 text-xs font-medium text-secondary"
+                  >
+                    Отписаться
+                  </button>
+                </div>
+              </div>
+            <% end %>
+          </div>
+
+          <div class="rounded-[32px] border border-border bg-surface p-5">
+            <div class="flex items-center justify-between gap-3">
+              <h2 class="text-lg font-semibold text-primary">Сохранённые поиски</h2>
+              <span class="text-xs text-muted"><%= length(@saved_searches) %></span>
+            </div>
+
+            <%= if @saved_searches == [] do %>
+              <p class="mt-3 text-sm text-secondary">
+                Сохраняйте запросы на экране поиска, чтобы быстро возвращаться к ним.
+              </p>
+            <% else %>
+              <div class="mt-4 space-y-3">
+                <div
+                  :for={saved_search <- @saved_searches}
+                  class="flex items-center justify-between gap-3 rounded-[24px] border border-border bg-elevated p-4"
+                >
+                  <div class="min-w-0">
+                    <.link
+                      navigate={~p"/search?q=#{saved_search.query}"}
+                      class="text-sm font-medium text-primary"
+                    >
+                      <%= saved_search.query %>
+                    </.link>
+                    <p class="mt-1 text-xs text-secondary">Город: <%= saved_search.city %></p>
+                  </div>
+                  <button
+                    type="button"
+                    phx-click="delete_saved_search"
+                    phx-value-saved_search_id={saved_search.id}
+                    class="rounded-[20px] border border-border px-3 py-2 text-xs font-medium text-secondary"
+                  >
+                    Удалить
+                  </button>
+                </div>
+              </div>
+            <% end %>
           </div>
         </section>
 

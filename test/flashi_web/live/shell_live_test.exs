@@ -272,6 +272,41 @@ defmodule FlashiWeb.ShellLiveTest do
     assert Notifications.list_saved_searches(user) == []
   end
 
+  test "settings page shows and manages follows and saved searches", %{conn: conn} do
+    user =
+      user_fixture(%{email: "settings-dashboard@example.com", display_name: "Settings User"})
+
+    seller =
+      user_fixture(%{email: "settings-seller@example.com", display_name: "Settings Seller"})
+
+    assert {:ok, _follow} = Notifications.follow_seller(user, seller)
+
+    assert {:ok, _saved_search} =
+             Notifications.save_search(user, %{query: "Canon", city: "moscow"})
+
+    conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(user)
+
+    {:ok, view, html} = live(conn, ~p"/settings")
+
+    assert html =~ "Подписки"
+    assert html =~ "Settings Seller"
+    assert html =~ "Сохранённые поиски"
+    assert html =~ "Canon"
+
+    render_click(view, "unfollow_followed_seller", %{"seller_id" => seller.id})
+
+    after_unfollow = render(view)
+    refute after_unfollow =~ "Settings Seller"
+
+    [saved_search] = Notifications.list_saved_searches(user)
+    render_click(view, "delete_saved_search", %{"saved_search_id" => saved_search.id})
+
+    after_delete = render(view)
+    refute after_delete =~ "Canon"
+    assert Notifications.list_followed_sellers(user) == []
+    assert Notifications.list_saved_searches(user) == []
+  end
+
   defp user_fixture(attrs \\ %{}) do
     unique = System.unique_integer([:positive])
 

@@ -97,6 +97,17 @@ defmodule Flashi.Notifications do
     |> Repo.aggregate(:count, :id)
   end
 
+  @spec list_followed_sellers(Flashi.Accounts.User.t() | nil) :: [Follow.t()]
+  def list_followed_sellers(nil), do: []
+
+  def list_followed_sellers(user) do
+    Follow
+    |> where([follow], follow.follower_id == ^user.id)
+    |> order_by([follow], desc: follow.inserted_at)
+    |> preload([follow], [:seller])
+    |> Repo.all()
+  end
+
   @spec list_saved_searches(Flashi.Accounts.User.t() | nil) :: [SavedSearch.t()]
   def list_saved_searches(nil), do: []
 

@@ -124,6 +124,9 @@ defmodule Flashi.NotificationsTest do
     assert {:ok, _follow} = Notifications.follow_seller(follower, seller)
     assert Notifications.following?(follower, seller)
     assert Notifications.follower_count(seller) == 1
+    assert [follow] = Notifications.list_followed_sellers(follower)
+    assert follow.seller_id == seller.id
+    assert follow.seller.display_name == seller.display_name
 
     _listing = listing_fixture(seller, category)
 
