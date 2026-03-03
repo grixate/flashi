@@ -1352,15 +1352,31 @@ defmodule FlashiWeb.ShellLive do
         </section>
 
         <section :if={@live_action == :chats} class="space-y-4">
-          <div class="rounded-[32px] border border-border bg-elevated p-5">
-            <div class="flex items-center justify-between gap-3">
-              <p class="text-sm leading-6 text-secondary"><%= @page_copy.subtitle %></p>
-              <.link
+          <div class="rounded-[32px] border border-border bg-surface p-5">
+            <.profile_identity_badge user={@current_user} count={length(@chat_rows)} />
+
+            <p class="mt-4 text-center text-sm text-secondary"><%= @page_copy.subtitle %></p>
+            <p class="mt-2 text-center text-xs font-medium text-muted">
+              Непрочитано: <%= total_chat_unread_count(@chat_rows) %>
+            </p>
+
+            <div class="mt-6 grid grid-cols-3 gap-3">
+              <.profile_action_tile
+                title="Уведомления"
+                subtitle={"#{@notification_count} новых"}
                 navigate={~p"/notifications"}
-                class="rounded-[20px] border border-border px-3 py-2 text-xs text-secondary"
-              >
-                Уведомления
-              </.link>
+                emphasized
+              />
+              <.profile_action_tile
+                title="Срочные"
+                subtitle={Integer.to_string(chat_action_required_count(@chat_rows, @current_user))}
+                href="#chat-priority"
+              />
+              <.profile_action_tile
+                title="Все"
+                subtitle={Integer.to_string(length(@chat_rows))}
+                href="#chat-list"
+              />
             </div>
           </div>
 
@@ -1370,52 +1386,99 @@ defmodule FlashiWeb.ShellLive do
             </div>
           <% else %>
             <div
-              :if={chat_action_required_summary_copy(@chat_rows, @current_user)}
-              class="rounded-[28px] border border-border bg-surface p-4"
+              :if={chat_action_rows(@chat_rows, @current_user) != []}
+              id="chat-priority"
+              class="rounded-[32px] border border-border bg-surface p-5"
             >
-              <p class="text-xs font-semibold uppercase tracking-[0.22em] text-muted">
-                <%= chat_action_required_summary_copy(@chat_rows, @current_user) %>
-              </p>
-              <p class="mt-2 text-sm text-secondary">
-                Сначала показаны чаты, где нужно завершить текущий шаг по сделке.
-              </p>
+              <div class="flex items-center justify-between gap-3">
+                <div>
+                  <p class="text-xs font-semibold uppercase tracking-[0.22em] text-muted">
+                    <%= chat_action_required_summary_copy(@chat_rows, @current_user) %>
+                  </p>
+                  <p class="mt-2 text-sm text-secondary">
+                    Сначала показаны чаты, где нужно завершить текущий шаг по сделке.
+                  </p>
+                </div>
+                <span class="rounded-full bg-urgency px-2 py-1 text-[11px] font-semibold text-white">
+                  <%= length(chat_action_rows(@chat_rows, @current_user)) %>
+                </span>
+              </div>
+
+              <div class="mt-4 space-y-3">
+                <.chat_summary :for={row <- chat_action_rows(@chat_rows, @current_user)} row={row} />
+              </div>
             </div>
-            <div class="space-y-3">
-              <.chat_summary :for={row <- @chat_rows} row={row} />
+
+            <div id="chat-list" class="rounded-[32px] border border-border bg-surface p-5">
+              <div class="flex items-center justify-between gap-3">
+                <div>
+                  <p class="text-xs font-semibold uppercase tracking-[0.22em] text-muted">
+                    Остальные диалоги
+                  </p>
+                  <p class="mt-2 text-sm text-secondary">
+                    Сохранённая история переписки и сделки без срочных действий.
+                  </p>
+                </div>
+                <span class="text-xs text-muted">
+                  <%= length(chat_backlog_rows(@chat_rows, @current_user)) %>
+                </span>
+              </div>
+
+              <div :if={chat_backlog_rows(@chat_rows, @current_user) != []} class="mt-4 space-y-3">
+                <.chat_summary :for={row <- chat_backlog_rows(@chat_rows, @current_user)} row={row} />
+              </div>
             </div>
           <% end %>
         </section>
 
         <section :if={@live_action == :chat_thread and @conversation} class="space-y-4">
           <div class="rounded-[32px] border border-border bg-surface p-5">
-            <div class="flex items-start justify-between gap-3">
-              <div>
-                <p class="text-xs uppercase tracking-[0.22em] text-muted">Диалог</p>
-                <h2 class="mt-2 text-xl font-semibold text-primary"><%= @conversation_title %></h2>
-                <p class="mt-1 text-sm text-secondary"><%= @conversation_counterpart %></p>
+            <div class="flex flex-col items-center text-center">
+              <div class="flex size-24 items-center justify-center rounded-full border-2 border-orange-300 bg-gradient-to-br from-sunriseFrom/20 to-sunriseTo/20 text-3xl font-semibold text-primary">
+                <%= chat_label_initials(@conversation_counterpart) %>
               </div>
-              <span class="rounded-full border border-border px-3 py-1 text-xs text-secondary">
+
+              <p class="mt-5 text-xs uppercase tracking-[0.22em] text-muted">Диалог</p>
+              <h2 class="mt-2 text-2xl font-semibold text-primary"><%= @conversation_title %></h2>
+              <p class="mt-2 text-sm text-secondary"><%= @conversation_counterpart %></p>
+              <p class="mt-2 inline-flex rounded-full border border-border bg-elevated px-3 py-2 text-xs text-secondary">
                 <%= @conversation_listing_status %>
-              </span>
+              </p>
             </div>
 
-            <div class="mt-4 flex flex-wrap gap-3">
-              <.link
+            <div class="mt-6 grid grid-cols-3 gap-3">
+              <.profile_action_tile
+                title="Объявление"
+                subtitle="Карточка лота"
                 navigate={~p"/listings/#{@conversation.listing_id}"}
-                class="rounded-[20px] border border-border px-3 py-2 text-xs text-secondary"
-              >
-                Открыть объявление
-              </.link>
-              <.link
-                navigate={~p"/chats"}
-                class="rounded-[20px] border border-border px-3 py-2 text-xs text-secondary"
-              >
-                Назад к чатам
-              </.link>
+                emphasized
+              />
+              <.profile_action_tile
+                title="Сделка"
+                subtitle={
+                  if(@conversation_deal,
+                    do: deal_status_copy(@conversation_deal.status),
+                    else: "Не начата"
+                  )
+                }
+                href="#chat-deal"
+              />
+              <.profile_action_tile
+                title="Сообщения"
+                subtitle={Integer.to_string(length(@messages))}
+                href="#chat-messages"
+              />
             </div>
+
+            <.link
+              navigate={~p"/chats"}
+              class="mt-5 inline-flex rounded-[20px] border border-border px-3 py-2 text-xs text-secondary"
+            >
+              Назад к чатам
+            </.link>
           </div>
 
-          <div class="rounded-[32px] border border-border bg-surface p-5">
+          <div id="chat-deal" class="rounded-[32px] border border-border bg-surface p-5">
             <div class="flex items-start justify-between gap-3">
               <div>
                 <p class="text-xs uppercase tracking-[0.22em] text-muted">Сделка</p>
@@ -1521,13 +1584,21 @@ defmodule FlashiWeb.ShellLive do
             </.form>
           </div>
 
-          <div class="rounded-[32px] border border-border bg-surface p-5">
+          <div id="chat-messages" class="rounded-[32px] border border-border bg-surface p-5">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <p class="text-xs uppercase tracking-[0.22em] text-muted">Сообщения</p>
+                <h3 class="mt-2 text-lg font-semibold text-primary">История диалога</h3>
+              </div>
+              <span class="text-xs text-muted"><%= length(@messages) %></span>
+            </div>
+
             <%= if @messages == [] do %>
-              <p class="text-sm text-secondary">
+              <p class="mt-4 text-sm text-secondary">
                 Диалог открыт. Напишите первое сообщение, чтобы договориться о сделке.
               </p>
             <% else %>
-              <div class="space-y-3">
+              <div class="mt-4 space-y-3">
                 <.message_bubble
                   :for={message <- @messages}
                   message={message}
@@ -1538,11 +1609,19 @@ defmodule FlashiWeb.ShellLive do
           </div>
 
           <div class="rounded-[32px] border border-border bg-surface p-5">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <p class="text-xs uppercase tracking-[0.22em] text-muted">Ответ</p>
+                <h3 class="mt-2 text-lg font-semibold text-primary">Написать сообщение</h3>
+              </div>
+              <span class="text-xs text-secondary">Live</span>
+            </div>
+
             <.form
               for={@message_form}
               phx-change="validate_message"
               phx-submit="send_message"
-              class="space-y-3"
+              class="mt-4 space-y-3"
             >
               <.input
                 field={@message_form[:body]}
@@ -1562,20 +1641,42 @@ defmodule FlashiWeb.ShellLive do
         </section>
 
         <section :if={@live_action == :profile} class="space-y-4">
-          <div class="rounded-[32px] border border-border bg-elevated p-5">
-            <p class="text-sm leading-6 text-secondary"><%= @page_copy.subtitle %></p>
+          <div class="rounded-[32px] border border-border bg-surface p-5">
+            <.profile_identity_badge user={@current_user} count={@current_user.deal_count || 0} />
+
+            <div class="mt-6 grid grid-cols-[1.4fr_1fr_1fr] gap-3">
+              <.profile_action_tile
+                title="Сделки"
+                subtitle="Быстрый доступ"
+                href="#profile-deals"
+                emphasized
+              />
+              <.profile_action_tile
+                title="Редактировать"
+                subtitle="Имя и город"
+                href="#profile-editor"
+              />
+              <.profile_action_tile
+                title="Настройки"
+                subtitle="Уведомления"
+                navigate={~p"/settings"}
+              />
+            </div>
           </div>
 
-          <div class="rounded-[32px] border border-border bg-surface p-5">
-            <p class="text-xs uppercase tracking-[0.22em] text-muted">Профиль</p>
-            <h2 class="mt-2 text-xl font-semibold text-primary"><%= @current_user.display_name %></h2>
-            <p class="mt-2 text-sm text-secondary">
+          <div id="profile-editor" class="rounded-[32px] border border-border bg-surface p-5">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <p class="text-xs uppercase tracking-[0.22em] text-muted">Профиль</p>
+                <h2 class="mt-2 text-lg font-semibold text-primary">Редактировать профиль</h2>
+              </div>
+              <span class="text-xs text-secondary">
+                <%= if @current_user.vk_id, do: "VK привязан", else: "VK не привязан" %>
+              </span>
+            </div>
+
+            <p class="mt-3 text-sm text-secondary">
               <%= @current_user.email || "Email не привязан" %>
-            </p>
-            <p class="mt-1 text-sm text-secondary">
-              <%= if @current_user.vk_id,
-                do: "VK ID: #{@current_user.vk_id}",
-                else: "VK ID не привязан" %>
             </p>
 
             <.form for={%{}} action={~p"/auth/profile"} method="post" class="mt-5 space-y-3">
@@ -1609,7 +1710,7 @@ defmodule FlashiWeb.ShellLive do
             review_count={length(@profile_reviews)}
           />
 
-          <div class="rounded-[32px] border border-border bg-surface p-5">
+          <div id="profile-deals" class="rounded-[32px] border border-border bg-surface p-5">
             <div class="flex items-center justify-between gap-3">
               <h2 class="text-lg font-semibold text-primary">Мои сделки</h2>
               <div class="flex items-center gap-2">
@@ -1633,6 +1734,29 @@ defmodule FlashiWeb.ShellLive do
                 Пока нет сделок. Они появятся после продажи и подтверждения в чате.
               </p>
             <% else %>
+              <div class="mt-4 grid grid-cols-3 gap-3">
+                <div class="rounded-[24px] border border-border bg-elevated p-4">
+                  <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Сразу от вас</p>
+                  <p class="mt-2 text-lg font-semibold text-primary">
+                    <%= profile_immediate_action_count(@profile_deals, @current_user) %>
+                  </p>
+                </div>
+                <div class="rounded-[24px] border border-border bg-elevated p-4">
+                  <p class="text-[11px] uppercase tracking-[0.18em] text-muted">
+                    Ждут другую сторону
+                  </p>
+                  <p class="mt-2 text-lg font-semibold text-primary">
+                    <%= profile_waiting_on_other_side_count(@profile_deals, @current_user) %>
+                  </p>
+                </div>
+                <div class="rounded-[24px] border border-border bg-elevated p-4">
+                  <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Без срочных</p>
+                  <p class="mt-2 text-lg font-semibold text-primary">
+                    <%= profile_settled_count(@profile_deals, @current_user) %>
+                  </p>
+                </div>
+              </div>
+
               <div class="mt-4 space-y-4">
                 <div :if={@profile_action_deals != []} class="space-y-3">
                   <div class="flex items-center justify-between gap-3">
@@ -1642,30 +1766,11 @@ defmodule FlashiWeb.ShellLive do
                     <span class="text-xs text-secondary"><%= length(@profile_action_deals) %></span>
                   </div>
                   <div class="space-y-3">
-                    <div
+                    <.profile_deal_row
                       :for={deal <- @profile_action_deals}
-                      class="rounded-[24px] border border-border bg-elevated p-4"
-                    >
-                      <div class="flex items-center justify-between gap-3">
-                        <p class="text-sm font-medium text-primary"><%= deal.listing.title %></p>
-                        <span class={deal_badge_classes(deal.status)}>
-                          <%= deal_status_for_user_copy(deal, @current_user) %>
-                        </span>
-                      </div>
-                      <p class="mt-2 text-xs text-secondary">
-                        <%= deal_party_label(deal, @current_user) %>
-                      </p>
-                      <p class="mt-1 text-xs text-muted"><%= deal_timing_copy(deal) %></p>
-                      <p
-                        :if={profile_deal_follow_up_copy(deal, @current_user)}
-                        class="mt-1 text-xs text-muted"
-                      >
-                        <%= profile_deal_follow_up_copy(deal, @current_user) %>
-                      </p>
-                      <p :if={deal_rating_copy(deal)} class="mt-2 text-xs text-secondary">
-                        <%= deal_rating_copy(deal) %>
-                      </p>
-                    </div>
+                      deal={deal}
+                      current_user={@current_user}
+                    />
                   </div>
                 </div>
 
@@ -1679,30 +1784,11 @@ defmodule FlashiWeb.ShellLive do
                     </span>
                   </div>
                   <div class="space-y-3">
-                    <div
+                    <.profile_deal_row
                       :for={deal <- @profile_completed_deals}
-                      class="rounded-[24px] border border-border bg-elevated p-4"
-                    >
-                      <div class="flex items-center justify-between gap-3">
-                        <p class="text-sm font-medium text-primary"><%= deal.listing.title %></p>
-                        <span class={deal_badge_classes(deal.status)}>
-                          <%= deal_status_for_user_copy(deal, @current_user) %>
-                        </span>
-                      </div>
-                      <p class="mt-2 text-xs text-secondary">
-                        <%= deal_party_label(deal, @current_user) %>
-                      </p>
-                      <p class="mt-1 text-xs text-muted"><%= deal_timing_copy(deal) %></p>
-                      <p
-                        :if={profile_deal_follow_up_copy(deal, @current_user)}
-                        class="mt-1 text-xs text-muted"
-                      >
-                        <%= profile_deal_follow_up_copy(deal, @current_user) %>
-                      </p>
-                      <p :if={deal_rating_copy(deal)} class="mt-2 text-xs text-secondary">
-                        <%= deal_rating_copy(deal) %>
-                      </p>
-                    </div>
+                      deal={deal}
+                      current_user={@current_user}
+                    />
                   </div>
                 </div>
               </div>
@@ -1746,99 +1832,170 @@ defmodule FlashiWeb.ShellLive do
         </section>
 
         <section :if={@live_action == :settings} class="space-y-4">
-          <div class="rounded-[32px] border border-border bg-elevated p-5">
-            <p class="text-sm leading-6 text-secondary"><%= @page_copy.subtitle %></p>
+          <div class="rounded-[32px] border border-border bg-surface p-5">
+            <.profile_identity_badge
+              user={@current_user}
+              count={enabled_notification_preference_count(@current_user)}
+            />
+
+            <p class="mt-4 text-center text-sm text-secondary"><%= @page_copy.subtitle %></p>
+            <p class="mt-2 text-center text-xs font-medium text-muted">
+              Активны: <%= enabled_notification_preference_count(@current_user) %>
+            </p>
+
+            <div class="mt-6 grid grid-cols-3 gap-3">
+              <.profile_action_tile
+                title="Уведомления"
+                subtitle={"#{enabled_notification_preference_count(@current_user)} активны"}
+                href="#settings-notifications"
+                emphasized
+              />
+              <.profile_action_tile
+                title="Подписки"
+                subtitle={Integer.to_string(length(@followed_sellers))}
+                href="#settings-follows"
+              />
+              <.profile_action_tile
+                title="Поиски"
+                subtitle={Integer.to_string(length(@saved_searches))}
+                href="#settings-searches"
+              />
+            </div>
           </div>
 
-          <div class="rounded-[32px] border border-border bg-surface p-5">
+          <div id="settings-notifications" class="rounded-[32px] border border-border bg-surface p-5">
             <div class="flex items-center justify-between gap-3">
-              <h2 class="text-lg font-semibold text-primary">Уведомления</h2>
-              <span class="text-xs text-muted">По категориям</span>
+              <div>
+                <p class="text-xs uppercase tracking-[0.22em] text-muted">Настройки</p>
+                <h2 class="mt-2 text-lg font-semibold text-primary">Уведомления</h2>
+              </div>
+              <span class="text-xs text-secondary">По категориям</span>
             </div>
 
             <div class="mt-4 space-y-3">
               <div
                 :for={{key, title, description} <- notification_preference_options()}
-                class="flex items-center justify-between gap-3 rounded-[24px] border border-border bg-elevated p-4"
+                class="rounded-[28px] border border-border bg-elevated p-4"
               >
-                <div class="min-w-0">
-                  <p class="text-sm font-medium text-primary"><%= title %></p>
-                  <p class="mt-1 text-xs text-secondary"><%= description %></p>
+                <div class="flex items-center justify-between gap-3">
+                  <div class="min-w-0">
+                    <p class="text-sm font-medium text-primary"><%= title %></p>
+                    <p class="mt-1 text-xs text-secondary"><%= description %></p>
+                  </div>
+                  <button
+                    type="button"
+                    phx-click="toggle_notification_preference"
+                    phx-value-key={key}
+                    class={[
+                      "shrink-0 rounded-[20px] px-3 py-2 text-xs font-medium transition",
+                      notification_preference_enabled?(@current_user, key) &&
+                        "bg-gradient-to-r from-sunriseFrom to-sunriseTo text-white",
+                      !notification_preference_enabled?(@current_user, key) &&
+                        "border border-border bg-surface text-secondary"
+                    ]}
+                  >
+                    <%= if notification_preference_enabled?(@current_user, key),
+                      do: "Включены",
+                      else: "Выключены" %>
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  phx-click="toggle_notification_preference"
-                  phx-value-key={key}
-                  class={[
-                    "rounded-[20px] px-3 py-2 text-xs font-medium transition",
-                    notification_preference_enabled?(@current_user, key) &&
-                      "bg-gradient-to-r from-sunriseFrom to-sunriseTo text-white",
-                    !notification_preference_enabled?(@current_user, key) &&
-                      "border border-border text-secondary"
-                  ]}
-                >
-                  <%= if notification_preference_enabled?(@current_user, key),
-                    do: "Включены",
-                    else: "Выключены" %>
-                </button>
               </div>
             </div>
           </div>
 
           <div class="rounded-[32px] border border-border bg-surface p-5">
-            <h2 class="text-lg font-semibold text-primary">Тема</h2>
-            <div class="mt-4 grid grid-cols-2 gap-3">
-              <.form for={%{}} action={~p"/auth/theme"} method="post">
-                <input type="hidden" name="_method" value="put" />
-                <input type="hidden" name="theme" value="dark" />
-                <button
-                  type="submit"
-                  class={[
-                    "w-full rounded-[20px] border px-4 py-3 text-sm font-medium",
-                    @theme == "dark" &&
-                      "border-transparent bg-gradient-to-r from-sunriseFrom to-sunriseTo text-white",
-                    @theme != "dark" && "border-border bg-elevated text-secondary"
-                  ]}
-                >
-                  Тёмная
-                </button>
-              </.form>
-              <.form for={%{}} action={~p"/auth/theme"} method="post">
-                <input type="hidden" name="_method" value="put" />
-                <input type="hidden" name="theme" value="light" />
-                <button
-                  type="submit"
-                  class={[
-                    "w-full rounded-[20px] border px-4 py-3 text-sm font-medium",
-                    @theme == "light" &&
-                      "border-transparent bg-gradient-to-r from-sunriseFrom to-sunriseTo text-white",
-                    @theme != "light" && "border-border bg-elevated text-secondary"
-                  ]}
-                >
-                  Светлая
-                </button>
-              </.form>
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <p class="text-xs uppercase tracking-[0.22em] text-muted">Аккаунт</p>
+                <h2 class="mt-2 text-lg font-semibold text-primary">Аккаунт и тема</h2>
+              </div>
+              <span class="text-xs text-secondary">
+                <%= if @current_user.vk_id, do: "VK привязан", else: "VK не привязан" %>
+              </span>
             </div>
 
-            <div class="mt-5 rounded-[20px] border border-border bg-elevated p-4">
-              <p class="text-sm text-secondary">
-                <%= if @current_user.vk_id, do: "VK ID подключён", else: "VK ID пока не подключён" %>
-              </p>
+            <div class="mt-4 grid gap-3 sm:grid-cols-2">
+              <div class="rounded-[24px] border border-border bg-elevated p-4">
+                <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Аккаунт</p>
+                <p class="mt-2 text-sm font-medium text-primary">
+                  <%= @current_user.email || "Email не привязан" %>
+                </p>
+                <p class="mt-1 text-xs text-secondary">
+                  <%= [@current_user.city, @current_user.district]
+                  |> Enum.reject(&is_nil_or_empty?/1)
+                  |> Enum.join(", ")
+                  |> case do
+                    "" -> "Город можно изменить в профиле."
+                    place -> place
+                  end %>
+                </p>
+              </div>
+
+              <div class="rounded-[24px] border border-border bg-elevated p-4">
+                <p class="text-[11px] uppercase tracking-[0.18em] text-muted">VK ID</p>
+                <p class="mt-2 text-sm font-medium text-primary">
+                  <%= if @current_user.vk_id, do: "Подключён", else: "Пока не подключён" %>
+                </p>
+                <p class="mt-1 text-xs text-secondary">
+                  <%= if @current_user.vk_id,
+                    do: "Можно использовать как быстрый вход.",
+                    else: "Подключите позже в следующем этапе интеграции." %>
+                </p>
+              </div>
+            </div>
+
+            <div class="mt-5">
+              <p class="text-sm font-medium text-primary">Тема интерфейса</p>
+              <div class="mt-3 grid grid-cols-2 gap-3">
+                <.form for={%{}} action={~p"/auth/theme"} method="post">
+                  <input type="hidden" name="_method" value="put" />
+                  <input type="hidden" name="theme" value="dark" />
+                  <button
+                    type="submit"
+                    class={[
+                      "w-full rounded-[20px] border px-4 py-3 text-sm font-medium",
+                      @theme == "dark" &&
+                        "border-transparent bg-gradient-to-r from-sunriseFrom to-sunriseTo text-white",
+                      @theme != "dark" && "border-border bg-elevated text-secondary"
+                    ]}
+                  >
+                    Тёмная
+                  </button>
+                </.form>
+                <.form for={%{}} action={~p"/auth/theme"} method="post">
+                  <input type="hidden" name="_method" value="put" />
+                  <input type="hidden" name="theme" value="light" />
+                  <button
+                    type="submit"
+                    class={[
+                      "w-full rounded-[20px] border px-4 py-3 text-sm font-medium",
+                      @theme == "light" &&
+                        "border-transparent bg-gradient-to-r from-sunriseFrom to-sunriseTo text-white",
+                      @theme != "light" && "border-border bg-elevated text-secondary"
+                    ]}
+                  >
+                    Светлая
+                  </button>
+                </.form>
+              </div>
             </div>
 
             <.form for={%{}} action={~p"/auth/logout"} method="post" class="mt-5">
               <button
                 type="submit"
-                class="w-full rounded-[20px] border border-red-400/40 bg-red-500/10 px-4 py-3 text-sm font-medium text-red-200"
+                class="w-full rounded-[24px] bg-red-500 px-4 py-4 text-sm font-semibold text-white shadow-[0_12px_30px_rgba(239,68,68,0.22)]"
               >
                 Выйти из профиля
               </button>
             </.form>
           </div>
 
-          <div class="rounded-[32px] border border-border bg-surface p-5">
+          <div id="settings-follows" class="rounded-[32px] border border-border bg-surface p-5">
             <div class="flex items-center justify-between gap-3">
-              <h2 class="text-lg font-semibold text-primary">Подписки</h2>
+              <div>
+                <p class="text-xs uppercase tracking-[0.22em] text-muted">Связи</p>
+                <h2 class="mt-2 text-lg font-semibold text-primary">Подписки</h2>
+              </div>
               <span class="text-xs text-muted"><%= length(@followed_sellers) %></span>
             </div>
 
@@ -1874,9 +2031,12 @@ defmodule FlashiWeb.ShellLive do
             <% end %>
           </div>
 
-          <div class="rounded-[32px] border border-border bg-surface p-5">
+          <div id="settings-searches" class="rounded-[32px] border border-border bg-surface p-5">
             <div class="flex items-center justify-between gap-3">
-              <h2 class="text-lg font-semibold text-primary">Сохранённые поиски</h2>
+              <div>
+                <p class="text-xs uppercase tracking-[0.22em] text-muted">Поиск</p>
+                <h2 class="mt-2 text-lg font-semibold text-primary">Сохранённые поиски</h2>
+              </div>
               <span class="text-xs text-muted"><%= length(@saved_searches) %></span>
             </div>
 
@@ -1914,59 +2074,62 @@ defmodule FlashiWeb.ShellLive do
         </section>
 
         <section :if={@live_action == :user and @public_user} class="space-y-4">
-          <div class="rounded-[32px] border border-border bg-elevated p-5">
-            <p class="text-sm leading-6 text-secondary"><%= @page_copy.subtitle %></p>
-          </div>
-
           <div class="rounded-[32px] border border-border bg-surface p-5">
-            <div class="flex items-start justify-between gap-4">
-              <div>
-                <p class="text-xs uppercase tracking-[0.22em] text-muted">Продавец</p>
-                <h2 class="mt-2 text-xl font-semibold text-primary">
-                  <%= @public_user.display_name %>
-                </h2>
-                <p class="mt-2 text-sm text-secondary"><%= @public_user.city %></p>
-                <p class="mt-1 text-sm text-secondary">
-                  <%= if @public_user.average_rating,
-                    do: "#{@public_user.average_rating} ★",
-                    else: "Новый продавец" %>
-                </p>
-                <p class="mt-1 text-sm text-secondary">
-                  Подписчики: <%= @public_user_follower_count %>
-                </p>
-              </div>
+            <.profile_identity_badge user={@public_user} count={@public_user_follower_count} />
 
-              <button
-                :if={@current_user && @current_user.id != @public_user.id && !@follows_public_user}
-                type="button"
-                phx-click="follow_seller"
-                class="sunrise-button px-4 py-3"
-              >
-                Подписаться
-              </button>
+            <p class="mt-3 text-center text-sm text-secondary">
+              Подписчики: <%= @public_user_follower_count %>
+            </p>
 
-              <button
-                :if={@current_user && @current_user.id != @public_user.id && @follows_public_user}
-                type="button"
-                phx-click="unfollow_seller"
-                class="rounded-[20px] border border-border bg-elevated px-4 py-3 text-sm font-medium text-primary"
-              >
-                Вы подписаны
-              </button>
+            <div class="mt-6 grid grid-cols-[1.4fr_1fr_1fr] gap-3">
+              <%= if @current_user && @current_user.id != @public_user.id && !@follows_public_user do %>
+                <button
+                  type="button"
+                  phx-click="follow_seller"
+                  class="sunrise-button px-4 py-4 text-left"
+                >
+                  <span class="block text-sm font-semibold">Подписаться</span>
+                  <span class="mt-1 block text-xs text-orange-50">Следить за новыми лотами</span>
+                </button>
+              <% end %>
 
-              <.link
-                :if={is_nil(@current_user)}
-                navigate={~p"/login"}
-                class="rounded-[20px] border border-border px-4 py-3 text-sm font-medium text-secondary"
-              >
-                Войти
-              </.link>
+              <%= if @current_user && @current_user.id != @public_user.id && @follows_public_user do %>
+                <button
+                  type="button"
+                  phx-click="unfollow_seller"
+                  class="rounded-[24px] border border-border bg-gradient-to-r from-sunriseFrom to-sunriseTo px-4 py-4 text-left text-white"
+                >
+                  <span class="block text-sm font-semibold">Вы подписаны</span>
+                  <span class="mt-1 block text-xs text-orange-50">Отключить уведомления</span>
+                </button>
+              <% end %>
+
+              <%= if is_nil(@current_user) do %>
+                <.link
+                  navigate={~p"/login"}
+                  class="rounded-[24px] bg-gradient-to-r from-sunriseFrom to-sunriseTo px-4 py-4 text-left text-white"
+                >
+                  <span class="block text-sm font-semibold">Войти</span>
+                  <span class="mt-1 block text-xs text-orange-50">Чтобы подписаться</span>
+                </.link>
+              <% end %>
+
+              <.profile_action_tile
+                title="Лоты"
+                subtitle="Активные"
+                href="#public-listings"
+              />
+              <.profile_action_tile
+                title="Отзывы"
+                subtitle="Покупатели"
+                href="#public-reviews"
+              />
             </div>
           </div>
 
           <.reputation_snapshot user={@public_user} review_count={length(@public_user_reviews)} />
 
-          <div class="rounded-[32px] border border-border bg-surface p-5">
+          <div id="public-listings" class="rounded-[32px] border border-border bg-surface p-5">
             <h2 class="text-lg font-semibold text-primary">Активные объявления</h2>
             <%= if @profile_listings == [] do %>
               <p class="mt-3 text-sm text-secondary">У этого пользователя пока нет объявлений.</p>
@@ -1977,7 +2140,7 @@ defmodule FlashiWeb.ShellLive do
             <% end %>
           </div>
 
-          <div class="rounded-[32px] border border-border bg-surface p-5">
+          <div id="public-reviews" class="rounded-[32px] border border-border bg-surface p-5">
             <div class="flex items-center justify-between gap-3">
               <h2 class="text-lg font-semibold text-primary">Отзывы покупателей</h2>
               <span class="text-xs text-muted"><%= length(@public_user_reviews) %></span>
@@ -2115,35 +2278,43 @@ defmodule FlashiWeb.ShellLive do
     ~H"""
     <.link
       navigate={~p"/chats/#{@row.id}"}
-      class="block rounded-[24px] border border-border bg-surface p-4 transition hover:border-orange-400/30"
+      class="block rounded-[28px] border border-border bg-elevated p-4 transition hover:border-orange-400/30"
     >
-      <div class="flex items-start justify-between gap-3">
-        <div>
-          <p class="text-sm font-semibold text-primary"><%= @row.listing_title %></p>
-          <p class="mt-1 text-xs text-secondary"><%= @row.counterpart %></p>
+      <div class="flex items-start gap-3">
+        <div class="flex size-12 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-sm font-semibold text-primary">
+          <%= chat_label_initials(@row.counterpart) %>
         </div>
-        <span
-          :if={@row.unread_count > 0}
-          class="rounded-full bg-urgency px-2 py-1 text-[11px] font-semibold text-white"
-        >
-          <%= @row.unread_count %>
-        </span>
-      </div>
 
-      <p class="mt-3 text-sm leading-6 text-secondary"><%= @row.preview %></p>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <p class="truncate text-sm font-semibold text-primary"><%= @row.listing_title %></p>
+              <p class="mt-1 text-xs text-secondary"><%= @row.counterpart %></p>
+            </div>
+            <span
+              :if={@row.unread_count > 0}
+              class="rounded-full bg-urgency px-2 py-1 text-[11px] font-semibold text-white"
+            >
+              <%= @row.unread_count %>
+            </span>
+          </div>
 
-      <div :if={@row.deal} class="mt-3 flex flex-wrap items-center gap-2">
-        <span class={deal_badge_classes(@row.deal.status)}>
-          <%= @row.deal_status_label %>
-        </span>
-        <span :if={@row.deal_meta_copy} class="text-[11px] text-muted">
-          <%= @row.deal_meta_copy %>
-        </span>
-      </div>
+          <p class="mt-3 line-clamp-2 text-sm leading-6 text-secondary"><%= @row.preview %></p>
 
-      <div class="mt-3 flex items-center justify-between gap-3 text-xs text-secondary">
-        <span><%= @row.listing_status %></span>
-        <span><%= @row.timestamp %></span>
+          <div :if={@row.deal} class="mt-3 flex flex-wrap items-center gap-2">
+            <span class={deal_badge_classes(@row.deal.status)}>
+              <%= @row.deal_status_label %>
+            </span>
+            <span :if={@row.deal_meta_copy} class="text-[11px] text-muted">
+              <%= @row.deal_meta_copy %>
+            </span>
+          </div>
+
+          <div class="mt-3 flex items-center justify-between gap-3 text-xs text-secondary">
+            <span><%= @row.listing_status %></span>
+            <span><%= @row.timestamp %></span>
+          </div>
+        </div>
       </div>
     </.link>
     """
@@ -2155,18 +2326,25 @@ defmodule FlashiWeb.ShellLive do
   defp message_bubble(assigns) do
     ~H"""
     <div class={["flex", @message.sender_id == @current_user.id && "justify-end"]}>
-      <div class={[
-        "max-w-[85%] rounded-[24px] px-4 py-3",
-        @message.sender_id == @current_user.id &&
-          "bg-gradient-to-r from-sunriseFrom to-sunriseTo text-white",
-        @message.sender_id != @current_user.id && "bg-elevated text-primary"
-      ]}>
-        <p class="text-sm font-medium">
+      <div class="max-w-[88%]">
+        <p
+          :if={@message.sender_id != @current_user.id}
+          class="mb-1 px-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
+        >
           <%= @message.sender.display_name || @message.sender.email || "Пользователь" %>
         </p>
-        <p class="mt-2 text-sm leading-6 whitespace-pre-line"><%= @message.body %></p>
+
+        <div class={[
+          "rounded-[28px] px-4 py-3 shadow-[0_10px_30px_rgba(15,23,42,0.06)]",
+          @message.sender_id == @current_user.id &&
+            "bg-gradient-to-r from-sunriseFrom to-sunriseTo text-white",
+          @message.sender_id != @current_user.id && "border border-border bg-elevated text-primary"
+        ]}>
+          <p class="text-sm leading-6 whitespace-pre-line"><%= @message.body %></p>
+        </div>
+
         <p class={[
-          "mt-2 text-[11px]",
+          "mt-2 px-2 text-[11px]",
           @message.sender_id == @current_user.id && "text-orange-100",
           @message.sender_id != @current_user.id && "text-secondary"
         ]}>
@@ -2227,6 +2405,137 @@ defmodule FlashiWeb.ShellLive do
         </p>
       </div>
     <% end %>
+    """
+  end
+
+  attr :user, :any, required: true
+  attr :count, :integer, required: true
+
+  defp profile_identity_badge(assigns) do
+    ~H"""
+    <div class="flex flex-col items-center text-center">
+      <div class="relative">
+        <div class="flex size-28 items-center justify-center rounded-full border-2 border-orange-300 bg-gradient-to-br from-sunriseFrom/20 to-sunriseTo/20 text-4xl font-semibold text-primary">
+          <%= profile_initials(@user) %>
+        </div>
+        <div class="absolute -bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-border bg-surface px-4 py-2 text-sm font-semibold text-primary shadow-[0_10px_35px_rgba(131,131,131,0.12)]">
+          <%= @count %>
+        </div>
+      </div>
+
+      <h2 class="mt-6 text-3xl font-semibold text-primary">
+        <%= @user.display_name || @user.email || "Профиль" %>
+      </h2>
+
+      <p class="mt-2 text-sm text-secondary">
+        <%= profile_identity_meta(@user) %>
+      </p>
+    </div>
+    """
+  end
+
+  attr :title, :string, required: true
+  attr :subtitle, :string, default: nil
+  attr :href, :string, default: nil
+  attr :navigate, :string, default: nil
+  attr :emphasized, :boolean, default: false
+
+  defp profile_action_tile(assigns) do
+    ~H"""
+    <%= if @navigate do %>
+      <.link
+        navigate={@navigate}
+        class={[
+          "rounded-[24px] px-4 py-4 text-left transition",
+          @emphasized && "bg-gradient-to-r from-sunriseFrom to-sunriseTo text-white",
+          !@emphasized && "border border-border bg-elevated text-primary"
+        ]}
+      >
+        <span class="block text-sm font-semibold"><%= @title %></span>
+        <span
+          :if={@subtitle}
+          class={[
+            "mt-1 block text-xs",
+            @emphasized && "text-orange-50",
+            !@emphasized && "text-secondary"
+          ]}
+        >
+          <%= @subtitle %>
+        </span>
+      </.link>
+    <% else %>
+      <a
+        href={@href || "#"}
+        class={[
+          "block rounded-[24px] px-4 py-4 text-left transition",
+          @emphasized && "bg-gradient-to-r from-sunriseFrom to-sunriseTo text-white",
+          !@emphasized && "border border-border bg-elevated text-primary"
+        ]}
+      >
+        <span class="block text-sm font-semibold"><%= @title %></span>
+        <span
+          :if={@subtitle}
+          class={[
+            "mt-1 block text-xs",
+            @emphasized && "text-orange-50",
+            !@emphasized && "text-secondary"
+          ]}
+        >
+          <%= @subtitle %>
+        </span>
+      </a>
+    <% end %>
+    """
+  end
+
+  attr :deal, :any, required: true
+  attr :current_user, :any, required: true
+
+  defp profile_deal_row(assigns) do
+    counterpart = deal_counterparty(assigns.deal, assigns.current_user)
+
+    assigns =
+      assign(assigns,
+        counterpart: counterpart,
+        counterpart_meta: profile_avatar_badge_copy(counterpart)
+      )
+
+    ~H"""
+    <div class="rounded-[28px] border border-border bg-elevated p-4">
+      <div class="flex items-start gap-4">
+        <div class="relative shrink-0">
+          <div class="flex size-16 items-center justify-center rounded-full border border-orange-300 bg-gradient-to-br from-sunriseFrom/15 to-sunriseTo/15 text-lg font-semibold text-primary">
+            <%= profile_initials(@counterpart) %>
+          </div>
+          <span
+            :if={@counterpart_meta}
+            class="absolute -bottom-2 right-0 rounded-full bg-[var(--color-text-secondary)] px-2 py-1 text-[11px] font-medium text-white"
+          >
+            <%= @counterpart_meta %>
+          </span>
+        </div>
+
+        <div class="min-w-0 flex-1">
+          <div class="flex items-start justify-between gap-3">
+            <p class="text-sm font-semibold leading-6 text-primary"><%= @deal.listing.title %></p>
+            <span class={deal_badge_classes(@deal.status)}>
+              <%= deal_status_for_user_copy(@deal, @current_user) %>
+            </span>
+          </div>
+          <p class="mt-2 text-xs text-secondary">
+            <%= @counterpart.display_name || @counterpart.email || "Пользователь" %>
+          </p>
+          <p class="mt-1 text-xs text-secondary"><%= Catalog.location_label(@deal.listing) %></p>
+          <p class="mt-1 text-xs text-muted"><%= deal_timing_copy(@deal) %></p>
+          <p :if={profile_deal_follow_up_copy(@deal, @current_user)} class="mt-1 text-xs text-muted">
+            <%= profile_deal_follow_up_copy(@deal, @current_user) %>
+          </p>
+          <p :if={deal_rating_copy(@deal)} class="mt-2 text-xs text-secondary">
+            <%= deal_rating_copy(@deal) %>
+          </p>
+        </div>
+      </div>
+    </div>
     """
   end
 
@@ -2778,6 +3087,33 @@ defmodule FlashiWeb.ShellLive do
 
   defp profile_action_required_count(_deals, _current_user), do: 0
 
+  defp profile_immediate_action_count(deals, current_user)
+       when is_list(deals) and not is_nil(current_user) do
+    Enum.count(deals, fn deal ->
+      deal_priority_for_user(deal, current_user) in [0, 2]
+    end)
+  end
+
+  defp profile_immediate_action_count(_deals, _current_user), do: 0
+
+  defp profile_waiting_on_other_side_count(deals, current_user)
+       when is_list(deals) and not is_nil(current_user) do
+    Enum.count(deals, fn deal ->
+      deal_priority_for_user(deal, current_user) == 1
+    end)
+  end
+
+  defp profile_waiting_on_other_side_count(_deals, _current_user), do: 0
+
+  defp profile_settled_count(deals, current_user)
+       when is_list(deals) and not is_nil(current_user) do
+    Enum.count(deals, fn deal ->
+      deal_priority_for_user(deal, current_user) >= 3
+    end)
+  end
+
+  defp profile_settled_count(_deals, _current_user), do: 0
+
   defp deal_requires_action?(deal, current_user),
     do: deal_priority_for_user(deal, current_user) < 3
 
@@ -2833,6 +3169,26 @@ defmodule FlashiWeb.ShellLive do
   end
 
   defp chat_action_required_count(_rows, _current_user), do: 0
+
+  defp total_chat_unread_count(rows) when is_list(rows) do
+    Enum.reduce(rows, 0, fn row, total ->
+      total + Map.get(row, :unread_count, 0)
+    end)
+  end
+
+  defp total_chat_unread_count(_rows), do: 0
+
+  defp chat_action_rows(rows, current_user) when is_list(rows) and not is_nil(current_user) do
+    Enum.filter(rows, &(chat_row_priority(&1, current_user) < 3))
+  end
+
+  defp chat_action_rows(_rows, _current_user), do: []
+
+  defp chat_backlog_rows(rows, current_user) when is_list(rows) and not is_nil(current_user) do
+    Enum.reject(rows, &(chat_row_priority(&1, current_user) < 3))
+  end
+
+  defp chat_backlog_rows(_rows, _current_user), do: []
 
   defp chat_row_priority(%{deal: deal}, current_user) when not is_nil(deal),
     do: deal_priority_for_user(deal, current_user)
@@ -2901,6 +3257,59 @@ defmodule FlashiWeb.ShellLive do
 
   defp seller_reputation_copy(%{average_rating: average_rating, verified_deal_count: deal_count}),
     do: "#{average_rating} ★ · #{deal_count} сделок"
+
+  defp profile_avatar_badge_copy(nil), do: nil
+  defp profile_avatar_badge_copy(%{average_rating: nil}), do: nil
+
+  defp profile_avatar_badge_copy(%{average_rating: average_rating}),
+    do: "#{average_rating}"
+
+  defp profile_initials(nil), do: "F"
+
+  defp profile_initials(%{display_name: display_name}) when is_binary(display_name) do
+    display_name
+    |> String.split(~r/\s+/, trim: true)
+    |> Enum.take(2)
+    |> Enum.map(&String.first/1)
+    |> Enum.join()
+    |> case do
+      "" -> "F"
+      initials -> initials
+    end
+  end
+
+  defp profile_initials(%{email: email}) when is_binary(email),
+    do: email |> String.first() |> String.upcase()
+
+  defp profile_initials(_user), do: "F"
+
+  defp chat_label_initials(label) when is_binary(label) do
+    label
+    |> String.split(~r/\s+/, trim: true)
+    |> Enum.take(2)
+    |> Enum.map(&String.first/1)
+    |> Enum.join()
+    |> case do
+      "" -> "F"
+      initials -> initials
+    end
+  end
+
+  defp chat_label_initials(_label), do: "F"
+
+  defp profile_identity_meta(%{city: city, average_rating: average_rating})
+       when is_binary(city) and not is_nil(average_rating),
+       do: "#{city} • #{average_rating} ★"
+
+  defp profile_identity_meta(%{city: city}) when is_binary(city), do: city
+  defp profile_identity_meta(%{email: email}) when is_binary(email), do: email
+  defp profile_identity_meta(_user), do: "Flashi"
+
+  defp deal_counterparty(%{buyer_id: buyer_id, buyer: buyer}, current_user)
+       when not is_nil(current_user) and buyer_id != current_user.id,
+       do: buyer
+
+  defp deal_counterparty(%{seller: seller}, _current_user), do: seller
 
   defp review_author_copy(%{buyer: buyer}) when not is_nil(buyer),
     do: "Покупатель: #{buyer.display_name || buyer.email || "Покупатель"}"
@@ -3048,6 +3457,15 @@ defmodule FlashiWeb.ShellLive do
   defp notification_preference_enabled?(user, key) do
     Accounts.notification_enabled?(user, key)
   end
+
+  defp enabled_notification_preference_count(user) do
+    notification_preference_options()
+    |> Enum.count(fn {key, _, _} -> notification_preference_enabled?(user, key) end)
+  end
+
+  defp is_nil_or_empty?(value) when value in [nil, ""], do: true
+  defp is_nil_or_empty?(value) when is_binary(value), do: String.trim(value) == ""
+  defp is_nil_or_empty?(_value), do: false
 
   defp shareable_listing?(nil), do: false
 
