@@ -959,6 +959,10 @@ body {
   margin-bottom: 0.25rem;
 }
 
+.mb-4 {
+  margin-bottom: 1rem;
+}
+
 .ml-1 {
   margin-left: 0.25rem;
 }
@@ -1479,6 +1483,10 @@ body {
   background-color: var(--color-surface);
 }
 
+.bg-transparent {
+  background-color: transparent;
+}
+
 .bg-urgency {
   background-color: var(--color-urgency);
 }
@@ -1563,6 +1571,10 @@ body {
 
 .p-0 {
   padding: 0px;
+}
+
+.p-1 {
+  padding: 0.25rem;
 }
 
 .p-14 {
@@ -1850,6 +1862,10 @@ body {
   color: var(--color-text-secondary);
 }
 
+.text-urgency {
+  color: var(--color-urgency);
+}
+
 .text-white {
   --tw-text-opacity: 1;
   color: rgb(255 255 255 / var(--tw-text-opacity));
@@ -2077,6 +2093,11 @@ body {
 .focus\:border-zinc-400:focus {
   --tw-border-opacity: 1;
   border-color: rgb(161 161 170 / var(--tw-border-opacity));
+}
+
+.focus\:outline-none:focus {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
 }
 
 .focus\:ring-0:focus {

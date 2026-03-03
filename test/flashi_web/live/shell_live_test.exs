@@ -60,7 +60,11 @@ defmodule FlashiWeb.ShellLiveTest do
 
     conn = get(conn, ~p"/")
 
-    assert html_response(conn, 200) =~ "DJI Osmo Pocket 3"
+    html = html_response(conn, 200)
+
+    assert html =~ "Категории"
+    assert html =~ "Сейчас в ленте"
+    assert html =~ "DJI Osmo Pocket 3"
   end
 
   test "buyer can open a chat from an active listing", %{conn: conn} do
@@ -280,6 +284,8 @@ defmodule FlashiWeb.ShellLiveTest do
 
     {:ok, view, html} = live(conn, ~p"/search?q=iPhone")
 
+    assert html =~ "Категории"
+    assert html =~ "Что нашлось"
     assert html =~ "Сохранить поиск"
 
     render_click(view, "save_search", %{"query" => "iPhone"})

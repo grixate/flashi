@@ -801,16 +801,27 @@ defmodule FlashiWeb.ShellLive do
   def render(assigns) do
     ~H"""
     <div class="flashi-shell">
-      <header class="glass-panel rounded-[32px] px-4 py-4">
-        <div class="flex items-center justify-between gap-3">
-          <div>
-            <p class="text-xs uppercase tracking-[0.22em] text-muted">Flashi MVP</p>
-            <h1 class="mt-1 text-2xl font-semibold text-primary"><%= @page_copy.title %></h1>
+      <%= if @live_action == :feed do %>
+        <header id="feed-menu-bar" class="mb-4 flex items-center gap-3">
+          <div class="flex size-12 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-[11px] font-semibold uppercase tracking-[0.18em] text-secondary">
+            МСК
           </div>
+          <.link
+            navigate={~p"/search"}
+            class="card-shadow flex flex-1 items-center justify-between gap-3 rounded-full border border-border bg-surface px-4 py-3"
+          >
+            <div>
+              <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Москва</p>
+              <p class="mt-0.5 text-sm italic text-primary">Категории</p>
+            </div>
+            <span class="rounded-full bg-urgency/10 px-3 py-2 text-xs font-semibold text-urgency">
+              <%= length(@feed_cards) %>
+            </span>
+          </.link>
           <%= if @current_user do %>
             <.link
               navigate={~p"/notifications"}
-              class="relative rounded-full border border-border px-3 py-2 text-sm text-secondary"
+              class="relative flex size-12 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-sm text-secondary"
             >
               🔔
               <span class="absolute -right-1 -top-1 rounded-full bg-urgency px-1.5 py-0.5 text-[10px] font-semibold text-white">
@@ -820,33 +831,58 @@ defmodule FlashiWeb.ShellLive do
           <% else %>
             <.link
               navigate={~p"/login"}
-              class="rounded-full border border-border px-3 py-2 text-xs font-medium text-secondary"
+              class="rounded-full border border-border bg-surface px-3 py-2 text-xs font-medium text-secondary"
             >
               Войти
             </.link>
           <% end %>
-        </div>
+        </header>
+      <% else %>
+        <%= if @live_action not in [:search, :chats, :chat_thread] do %>
+          <header class="glass-panel rounded-[32px] px-4 py-4">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <p class="text-xs uppercase tracking-[0.22em] text-muted">Flashi MVP</p>
+                <h1 class="mt-1 text-2xl font-semibold text-primary"><%= @page_copy.title %></h1>
+              </div>
+              <%= if @current_user do %>
+                <.link
+                  navigate={~p"/notifications"}
+                  class="relative rounded-full border border-border px-3 py-2 text-sm text-secondary"
+                >
+                  🔔
+                  <span class="absolute -right-1 -top-1 rounded-full bg-urgency px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                    <%= @notification_count %>
+                  </span>
+                </.link>
+              <% else %>
+                <.link
+                  navigate={~p"/login"}
+                  class="rounded-full border border-border px-3 py-2 text-xs font-medium text-secondary"
+                >
+                  Войти
+                </.link>
+              <% end %>
+            </div>
 
-        <div class="mt-4 flex items-center gap-3 rounded-[28px] border border-border bg-elevated px-4 py-3">
-          <div class="flex-1">
-            <p class="text-xs text-muted">Москва</p>
-            <p class="text-sm font-medium text-primary">Центральный округ</p>
-          </div>
-          <.link
-            navigate={~p"/search"}
-            class="rounded-full border border-border px-3 py-2 text-xs text-secondary"
-          >
-            Поиск
-          </.link>
-        </div>
-      </header>
+            <div class="mt-4 flex items-center gap-3 rounded-[28px] border border-border bg-elevated px-4 py-3">
+              <div class="flex-1">
+                <p class="text-xs text-muted">Москва</p>
+                <p class="text-sm font-medium text-primary">Центральный округ</p>
+              </div>
+              <.link
+                navigate={~p"/search"}
+                class="rounded-full border border-border px-3 py-2 text-xs text-secondary"
+              >
+                Поиск
+              </.link>
+            </div>
+          </header>
+        <% end %>
+      <% end %>
 
       <main class="flex-1 py-4">
         <section :if={@live_action == :feed} class="space-y-4">
-          <div class="rounded-[32px] border border-border bg-elevated p-4">
-            <p class="text-sm leading-6 text-secondary"><%= @page_copy.subtitle %></p>
-          </div>
-
           <%= if @listings == [] do %>
             <div class="rounded-[32px] border border-border bg-surface p-6">
               <p class="text-lg font-semibold text-primary">Здесь пока пусто</p>
@@ -862,6 +898,21 @@ defmodule FlashiWeb.ShellLive do
               </.link>
             </div>
           <% else %>
+            <div
+              id="feed-cards"
+              class="flex items-center justify-between gap-3 rounded-[28px] border border-border bg-surface px-4 py-3"
+            >
+              <div>
+                <p class="text-xs uppercase tracking-[0.22em] text-muted">Сейчас в ленте</p>
+                <p class="mt-1 text-sm text-secondary">
+                  Карточки идут сразу после верхней строки навигации.
+                </p>
+              </div>
+              <span class="rounded-full bg-urgency/10 px-3 py-2 text-xs font-semibold text-urgency">
+                <%= length(@feed_cards) %>
+              </span>
+            </div>
+
             <div id="feed-preview" phx-hook="FeedSwipe" class="space-y-4">
               <article
                 :for={card <- @feed_cards}
@@ -869,7 +920,9 @@ defmodule FlashiWeb.ShellLive do
               >
                 <div class="flex items-start justify-between gap-3">
                   <div>
-                    <p class="text-xs uppercase tracking-[0.2em] text-secondary"><%= card.badge %></p>
+                    <p class="text-xs uppercase tracking-[0.2em] text-secondary">
+                      <%= card.badge %>
+                    </p>
                     <h2 class="mt-2 text-xl font-semibold text-white"><%= card.title %></h2>
                     <p class="mt-1 text-sm italic text-zinc-300"><%= card.condition %></p>
                   </div>
@@ -905,35 +958,54 @@ defmodule FlashiWeb.ShellLive do
         </section>
 
         <section :if={@live_action == :search} class="space-y-4">
-          <div class="rounded-[32px] border border-border bg-elevated p-5">
-            <p class="text-sm leading-6 text-secondary"><%= @page_copy.subtitle %></p>
+          <div id="search-form" class="rounded-[32px] border border-border bg-surface p-5">
+            <div class="flex items-center gap-3">
+              <.link
+                navigate={~p"/"}
+                class="flex size-12 shrink-0 items-center justify-center rounded-full border border-border bg-elevated text-base text-primary"
+              >
+                ←
+              </.link>
 
-            <form action={~p"/search"} method="get" class="mt-4 flex gap-3">
-              <input
-                type="text"
-                name="q"
-                value={@search_query}
-                placeholder="Например, iPhone"
-                class="w-full rounded-[20px] border border-border bg-surface px-4 py-3 text-sm text-primary placeholder:text-muted"
-              />
-              <button type="submit" class="sunrise-button px-4 py-3">Искать</button>
-            </form>
+              <form
+                action={~p"/search"}
+                method="get"
+                class="flex flex-1 items-center gap-3 rounded-[28px] border border-border bg-elevated px-4 py-3"
+              >
+                <input
+                  type="text"
+                  name="q"
+                  value={@search_query}
+                  placeholder="Категории"
+                  class="w-full bg-transparent text-sm text-primary placeholder:text-muted focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  class="rounded-full bg-urgency px-3 py-2 text-xs font-semibold text-white"
+                >
+                  Искать
+                </button>
+              </form>
+            </div>
 
             <button
               :if={@current_user && String.trim(@search_query) != ""}
               type="button"
               phx-click="save_search"
               phx-value-query={@search_query}
-              class="mt-4 rounded-[20px] border border-border bg-surface px-4 py-3 text-sm font-medium text-primary"
+              class="mt-4 rounded-full border border-border bg-elevated px-4 py-3 text-sm font-medium text-primary"
             >
               Сохранить поиск
             </button>
           </div>
 
           <%= if @current_user && @saved_searches != [] do %>
-            <div class="rounded-[32px] border border-border bg-surface p-5">
+            <div id="search-saved" class="rounded-[32px] border border-border bg-surface p-5">
               <div class="flex items-center justify-between gap-3">
-                <h2 class="text-sm font-semibold text-primary">Мои сохранённые поиски</h2>
+                <div>
+                  <p class="text-xs uppercase tracking-[0.22em] text-muted">Выбранные запросы</p>
+                  <h2 class="mt-2 text-sm font-semibold text-primary">Мои сохранённые поиски</h2>
+                </div>
                 <span class="text-xs text-muted"><%= length(@saved_searches) %></span>
               </div>
               <div class="mt-4 flex flex-wrap gap-2">
@@ -958,19 +1030,29 @@ defmodule FlashiWeb.ShellLive do
             </div>
           <% end %>
 
-          <%= if @listings == [] do %>
-            <div class="rounded-[32px] border border-border bg-surface p-5 text-sm text-secondary">
-              <%= if @search_query == "" do
-                "Введите запрос, чтобы искать по текущим активным объявлениям."
-              else
-                "По запросу «#{@search_query}» пока ничего не найдено."
-              end %>
+          <div id="search-results" class="rounded-[32px] border border-border bg-surface p-5">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <p class="text-xs uppercase tracking-[0.22em] text-muted">Результаты</p>
+                <h2 class="mt-2 text-lg font-semibold text-primary">Что нашлось</h2>
+              </div>
+              <span class="text-xs text-muted"><%= length(@listings) %></span>
             </div>
-          <% else %>
-            <div class="space-y-3">
-              <.listing_summary :for={listing <- @listings} listing={listing} />
-            </div>
-          <% end %>
+
+            <%= if @listings == [] do %>
+              <div class="mt-4 rounded-[24px] border border-border bg-elevated p-5 text-sm text-secondary">
+                <%= if @search_query == "" do
+                  "Введите запрос, чтобы искать по текущим активным объявлениям."
+                else
+                  "По запросу «#{@search_query}» пока ничего не найдено."
+                end %>
+              </div>
+            <% else %>
+              <div class="mt-4 space-y-3">
+                <.listing_summary :for={listing <- @listings} listing={listing} />
+              </div>
+            <% end %>
+          </div>
         </section>
 
         <section :if={@live_action == :create_listing} class="space-y-4">
@@ -1618,31 +1700,40 @@ defmodule FlashiWeb.ShellLive do
         </section>
 
         <section :if={@live_action == :chats} class="space-y-4">
-          <div class="rounded-[32px] border border-border bg-surface p-5">
-            <.profile_identity_badge user={@current_user} count={length(@chat_rows)} />
+          <div id="chat-tabs" class="rounded-full border border-border bg-surface p-1">
+            <div class="grid grid-cols-2 gap-1">
+              <span class="rounded-full bg-gradient-to-r from-sunriseFrom to-sunriseTo px-4 py-3 text-center text-sm font-semibold text-white">
+                Общение
+              </span>
+              <.link
+                navigate={~p"/profile"}
+                class="rounded-full px-4 py-3 text-center text-sm font-semibold text-primary"
+              >
+                Мои карточки
+              </.link>
+            </div>
+          </div>
 
-            <p class="mt-4 text-center text-sm text-secondary"><%= @page_copy.subtitle %></p>
-            <p class="mt-2 text-center text-xs font-medium text-muted">
-              Непрочитано: <%= total_chat_unread_count(@chat_rows) %>
-            </p>
-
-            <div class="mt-6 grid grid-cols-3 gap-3">
-              <.profile_action_tile
-                title="Уведомления"
-                subtitle={"#{@notification_count} новых"}
+          <div class="flex items-center justify-between gap-3 rounded-[24px] border border-border bg-surface px-4 py-3">
+            <div>
+              <p class="text-xs uppercase tracking-[0.18em] text-muted">Чаты</p>
+              <p class="mt-1 text-sm text-secondary">
+                Непрочитано: <%= total_chat_unread_count(@chat_rows) %>
+              </p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span
+                :if={chat_action_required_summary_copy(@chat_rows, @current_user)}
+                class="rounded-full bg-urgency px-2 py-1 text-[11px] font-semibold text-white"
+              >
+                <%= chat_action_required_summary_copy(@chat_rows, @current_user) %>
+              </span>
+              <.link
                 navigate={~p"/notifications"}
-                emphasized
-              />
-              <.profile_action_tile
-                title="Срочные"
-                subtitle={Integer.to_string(chat_action_required_count(@chat_rows, @current_user))}
-                href="#chat-priority"
-              />
-              <.profile_action_tile
-                title="Все"
-                subtitle={Integer.to_string(length(@chat_rows))}
-                href="#chat-list"
-              />
+                class="rounded-full border border-border px-3 py-2 text-xs text-secondary"
+              >
+                <%= @notification_count %> новых
+              </.link>
             </div>
           </div>
 
@@ -1654,9 +1745,9 @@ defmodule FlashiWeb.ShellLive do
             <div
               :if={chat_action_rows(@chat_rows, @current_user) != []}
               id="chat-priority"
-              class="rounded-[32px] border border-border bg-surface p-5"
+              class="space-y-3"
             >
-              <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center justify-between gap-3 px-1">
                 <div>
                   <p class="text-xs font-semibold uppercase tracking-[0.22em] text-muted">
                     <%= chat_action_required_summary_copy(@chat_rows, @current_user) %>
@@ -1670,13 +1761,13 @@ defmodule FlashiWeb.ShellLive do
                 </span>
               </div>
 
-              <div class="mt-4 space-y-3">
+              <div class="space-y-3">
                 <.chat_summary :for={row <- chat_action_rows(@chat_rows, @current_user)} row={row} />
               </div>
             </div>
 
-            <div id="chat-list" class="rounded-[32px] border border-border bg-surface p-5">
-              <div class="flex items-center justify-between gap-3">
+            <div id="chat-list" class="space-y-3">
+              <div class="flex items-center justify-between gap-3 px-1">
                 <div>
                   <p class="text-xs font-semibold uppercase tracking-[0.22em] text-muted">
                     Остальные диалоги
@@ -1690,7 +1781,7 @@ defmodule FlashiWeb.ShellLive do
                 </span>
               </div>
 
-              <div :if={chat_backlog_rows(@chat_rows, @current_user) != []} class="mt-4 space-y-3">
+              <div :if={chat_backlog_rows(@chat_rows, @current_user) != []} class="space-y-3">
                 <.chat_summary :for={row <- chat_backlog_rows(@chat_rows, @current_user)} row={row} />
               </div>
             </div>
@@ -1698,50 +1789,46 @@ defmodule FlashiWeb.ShellLive do
         </section>
 
         <section :if={@live_action == :chat_thread and @conversation} class="space-y-4">
-          <div class="rounded-[32px] border border-border bg-surface p-5">
-            <div class="flex flex-col items-center text-center">
-              <div class="flex size-24 items-center justify-center rounded-full border-2 border-orange-300 bg-gradient-to-br from-sunriseFrom/20 to-sunriseTo/20 text-3xl font-semibold text-primary">
-                <%= chat_label_initials(@conversation_counterpart) %>
+          <div id="chat-thread-bar" class="rounded-[28px] border border-border bg-surface p-4">
+            <div class="flex items-start gap-3">
+              <.link
+                navigate={~p"/chats"}
+                class="flex size-12 shrink-0 items-center justify-center rounded-full border border-border bg-elevated text-base text-primary"
+              >
+                ←
+              </.link>
+
+              <div class="min-w-0 flex-1">
+                <div class="flex items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <p class="truncate text-sm font-semibold text-primary">
+                      <%= @conversation_title %>
+                    </p>
+                    <p class="mt-1 text-xs text-secondary"><%= @conversation_counterpart %></p>
+                  </div>
+                  <span class="rounded-full border border-border bg-elevated px-3 py-2 text-[11px] text-secondary">
+                    <%= @conversation_listing_status %>
+                  </span>
+                </div>
+
+                <div class="mt-3 flex flex-wrap gap-2">
+                  <.link
+                    navigate={~p"/listings/#{@conversation.listing_id}"}
+                    class="rounded-full border border-border px-3 py-2 text-xs text-secondary"
+                  >
+                    Карточка лота
+                  </.link>
+                  <span class="rounded-full border border-border px-3 py-2 text-xs text-secondary">
+                    <%= if @conversation_deal,
+                      do: deal_status_copy(@conversation_deal.status),
+                      else: "Сделка не начата" %>
+                  </span>
+                  <span class="rounded-full border border-border px-3 py-2 text-xs text-secondary">
+                    Сообщений: <%= length(@messages) %>
+                  </span>
+                </div>
               </div>
-
-              <p class="mt-5 text-xs uppercase tracking-[0.22em] text-muted">Диалог</p>
-              <h2 class="mt-2 text-2xl font-semibold text-primary"><%= @conversation_title %></h2>
-              <p class="mt-2 text-sm text-secondary"><%= @conversation_counterpart %></p>
-              <p class="mt-2 inline-flex rounded-full border border-border bg-elevated px-3 py-2 text-xs text-secondary">
-                <%= @conversation_listing_status %>
-              </p>
             </div>
-
-            <div class="mt-6 grid grid-cols-3 gap-3">
-              <.profile_action_tile
-                title="Объявление"
-                subtitle="Карточка лота"
-                navigate={~p"/listings/#{@conversation.listing_id}"}
-                emphasized
-              />
-              <.profile_action_tile
-                title="Сделка"
-                subtitle={
-                  if(@conversation_deal,
-                    do: deal_status_copy(@conversation_deal.status),
-                    else: "Не начата"
-                  )
-                }
-                href="#chat-deal"
-              />
-              <.profile_action_tile
-                title="Сообщения"
-                subtitle={Integer.to_string(length(@messages))}
-                href="#chat-messages"
-              />
-            </div>
-
-            <.link
-              navigate={~p"/chats"}
-              class="mt-5 inline-flex rounded-[20px] border border-border px-3 py-2 text-xs text-secondary"
-            >
-              Назад к чатам
-            </.link>
           </div>
 
           <div id="chat-deal" class="rounded-[32px] border border-border bg-surface p-5">

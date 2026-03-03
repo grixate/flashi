@@ -3,6 +3,10 @@ defmodule FlashiWeb.PageControllerTest do
 
   test "GET /", %{conn: conn} do
     conn = get(conn, ~p"/")
-    assert html_response(conn, 200) =~ "Flashi MVP"
+
+    html = html_response(conn, 200)
+
+    assert html =~ "Категории"
+    assert html =~ "Здесь пока пусто"
   end
 end
