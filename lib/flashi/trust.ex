@@ -63,6 +63,23 @@ defmodule Flashi.Trust do
     |> Repo.one()
   end
 
+  @spec deals_by_conversation_ids([Ecto.UUID.t()]) :: %{optional(Ecto.UUID.t()) => Deal.t()}
+  def deals_by_conversation_ids(conversation_ids) when is_list(conversation_ids) do
+    conversation_ids
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq()
+    |> case do
+      [] ->
+        %{}
+
+      ids ->
+        Deal
+        |> where([deal], deal.conversation_id in ^ids)
+        |> Repo.all()
+        |> Map.new(&{&1.conversation_id, &1})
+    end
+  end
+
   @spec mark_listing_sold(Conversation.t(), User.t()) ::
           {:ok, Deal.t()}
           | {:error, Ecto.Changeset.t()}
