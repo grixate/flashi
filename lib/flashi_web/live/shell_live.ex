@@ -2445,7 +2445,8 @@ defmodule FlashiWeb.ShellLive do
          current_user
        )
        when not is_nil(current_user) and seller_id == current_user.id,
-       do: "Сделка ждёт покупателя. Если он не отвечает, её можно закрыть без подтверждения."
+       do:
+         "Сделка ждёт покупателя. Если он не отвечает, Flashi отправит напоминание автоматически, а продавец может закрыть сделку без подтверждения."
 
   defp deal_status_banner(%{status: :pending_buyer_confirmation}, _current_user),
     do: "Сделка создана и ожидает подтверждение покупателя."

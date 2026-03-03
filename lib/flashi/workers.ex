@@ -20,6 +20,34 @@ defmodule Flashi.Workers.ModerateListing do
   end
 end
 
+defmodule Flashi.Workers.RemindPendingDeal do
+  @moduledoc false
+
+  use Oban.Worker, queue: :notifications, max_attempts: 5
+
+  alias Flashi.Trust
+
+  @impl Oban.Worker
+  def perform(%Oban.Job{args: %{"deal_id" => deal_id}}) do
+    case Trust.get_deal(deal_id) do
+      nil ->
+        :ok
+
+      %{status: :pending_buyer_confirmation, buyer_reminded_at: nil, seller: seller} = deal
+      when not is_nil(seller) ->
+        case Trust.send_buyer_reminder(deal, deal.seller) do
+          {:ok, _updated_deal} -> :ok
+          {:error, :cooldown} -> :ok
+          {:error, :invalid_state} -> :ok
+          {:error, :forbidden} -> :ok
+        end
+
+      _deal ->
+        :ok
+    end
+  end
+end
+
 defmodule Flashi.Workers.ExpireListing do
   @moduledoc false
 

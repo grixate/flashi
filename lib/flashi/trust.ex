@@ -102,6 +102,7 @@ defmodule Flashi.Trust do
         |> case do
           {:ok, deal} ->
             _ = Notifications.notify_deal_pending_confirmation(deal)
+            enqueue_pending_deal_reminder(deal)
             {:ok, deal}
 
           {:error, %Ecto.Changeset{} = changeset} ->
@@ -280,10 +281,31 @@ defmodule Flashi.Trust do
     |> Repo.update_all(inc: [deal_count: 1])
   end
 
+  defp enqueue_pending_deal_reminder(%Deal{} = deal) do
+    scheduled_at =
+      deal.seller_marked_sold_at
+      |> Kernel.||(DateTime.utc_now())
+      |> DateTime.add(60 * 60, :second)
+
+    if inline_oban_testing?() and DateTime.compare(scheduled_at, DateTime.utc_now()) == :gt do
+      :ok
+    else
+      %{deal_id: deal.id}
+      |> Flashi.Workers.RemindPendingDeal.new(scheduled_at: scheduled_at)
+      |> Oban.insert()
+    end
+
+    :ok
+  end
+
   defp reminder_on_cooldown?(%Deal{buyer_reminded_at: nil}), do: false
 
   defp reminder_on_cooldown?(%Deal{buyer_reminded_at: %DateTime{} = reminded_at}) do
     DateTime.diff(DateTime.utc_now(), reminded_at, :second) < @deal_reminder_cooldown_seconds
+  end
+
+  defp inline_oban_testing? do
+    Application.get_env(:flashi, Oban, [])[:testing] == :inline
   end
 
   defp refresh_seller_average_rating(seller_id) do

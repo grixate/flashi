@@ -5,6 +5,7 @@ defmodule Flashi.TrustTest do
   alias Flashi.Catalog
   alias Flashi.Catalog.Category
   alias Flashi.Messaging
+  alias Flashi.Notifications
   alias Flashi.Repo
   alias Flashi.Trust
 
@@ -204,6 +205,40 @@ defmodule Flashi.TrustTest do
     assert %DateTime{} = reminded_deal.buyer_reminded_at
 
     assert {:error, :cooldown} = Trust.send_buyer_reminder(reminded_deal, seller)
+  end
+
+  test "scheduled reminder worker sends the first pending reminder" do
+    seller = user_fixture(%{email: "trust-auto-reminder-seller@example.com"})
+    buyer = user_fixture(%{email: "trust-auto-reminder-buyer@example.com"})
+    category = category_fixture()
+
+    {:ok, listing} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "Sony A7C II",
+        "description" => "Тушка и две батареи",
+        "price" => "142000",
+        "price_type" => "fixed",
+        "condition" => "like_new",
+        "city" => "moscow"
+      })
+
+    listing = Catalog.get_listing!(listing.id)
+
+    assert {:ok, conversation} = Messaging.flash_interest(listing, buyer)
+    Notifications.mark_all_read(buyer)
+    assert {:ok, deal} = Trust.mark_listing_sold(conversation, seller)
+    Notifications.mark_all_read(buyer)
+
+    assert :ok =
+             Flashi.Workers.RemindPendingDeal.perform(%Oban.Job{
+               args: %{"deal_id" => deal.id}
+             })
+
+    refreshed_deal = Trust.get_deal(deal.id)
+
+    assert %DateTime{} = refreshed_deal.buyer_reminded_at
+    assert hd(Notifications.list_notifications(buyer)).type == :deal_reminder
   end
 
   defp user_fixture(attrs) do
