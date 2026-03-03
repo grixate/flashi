@@ -3,6 +3,7 @@ defmodule FlashiWeb.ShellLiveTest do
 
   import Phoenix.LiveViewTest
 
+  alias Flashi.Accounts
   alias Flashi.Accounts.User
   alias Flashi.Catalog
   alias Flashi.Catalog.Category
@@ -305,6 +306,30 @@ defmodule FlashiWeb.ShellLiveTest do
     refute after_delete =~ "Canon"
     assert Notifications.list_followed_sellers(user) == []
     assert Notifications.list_saved_searches(user) == []
+  end
+
+  test "settings page toggles notification preferences", %{conn: conn} do
+    user =
+      user_fixture(%{
+        email: "settings-notifications@example.com",
+        display_name: "Notify Settings"
+      })
+
+    conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(user)
+
+    {:ok, view, html} = live(conn, ~p"/settings")
+
+    assert html =~ "Сообщения и интерес"
+    assert Accounts.notification_enabled?(Accounts.get_user(user.id), "messages")
+
+    render_click(view, "toggle_notification_preference", %{"key" => "messages"})
+
+    refute Accounts.notification_enabled?(Accounts.get_user(user.id), "messages")
+    assert render(view) =~ "Выключены"
+
+    render_click(view, "toggle_notification_preference", %{"key" => "messages"})
+
+    assert Accounts.notification_enabled?(Accounts.get_user(user.id), "messages")
   end
 
   defp user_fixture(attrs \\ %{}) do

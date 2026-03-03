@@ -5,6 +5,7 @@ defmodule Flashi.Notifications do
 
   import Ecto.Query, warn: false
 
+  alias Flashi.Accounts
   alias Flashi.Catalog.{Listing, ListingRevision}
   alias Flashi.Messaging.{Conversation, Message}
   alias Flashi.Notifications.{Follow, Notification, SavedSearch}
@@ -152,11 +153,11 @@ defmodule Flashi.Notifications do
   end
 
   @spec notify_new_interest(Conversation.t()) ::
-          {:ok, Notification.t()} | {:error, Ecto.Changeset.t()}
+          {:ok, Notification.t() | :disabled} | {:error, Ecto.Changeset.t()}
   def notify_new_interest(%Conversation{} = conversation) do
     buyer_name = notification_actor_name(conversation.buyer)
 
-    create_notification(%{
+    create_notification_if_enabled(conversation.seller_id, "messages", %{
       user_id: conversation.seller_id,
       actor_user_id: conversation.buyer_id,
       type: :new_interest,
@@ -171,7 +172,7 @@ defmodule Flashi.Notifications do
   end
 
   @spec notify_new_message(Conversation.t(), Message.t()) ::
-          {:ok, Notification.t()} | {:error, Ecto.Changeset.t()}
+          {:ok, Notification.t() | :disabled} | {:error, Ecto.Changeset.t()}
   def notify_new_message(%Conversation{} = conversation, %Message{} = message) do
     recipient_id =
       if message.sender_id == conversation.buyer_id,
@@ -181,7 +182,7 @@ defmodule Flashi.Notifications do
     actor_id = message.sender_id
     actor_name = notification_actor_name(message.sender)
 
-    create_notification(%{
+    create_notification_if_enabled(recipient_id, "messages", %{
       user_id: recipient_id,
       actor_user_id: actor_id,
       type: :new_message,
@@ -196,9 +197,9 @@ defmodule Flashi.Notifications do
   end
 
   @spec notify_listing_approved(Listing.t()) ::
-          {:ok, Notification.t()} | {:error, Ecto.Changeset.t()}
+          {:ok, Notification.t() | :disabled} | {:error, Ecto.Changeset.t()}
   def notify_listing_approved(%Listing{} = listing) do
-    create_notification(%{
+    create_notification_if_enabled(listing.user_id, "listing_updates", %{
       user_id: listing.user_id,
       type: :listing_approved,
       title: "Объявление одобрено",
@@ -211,9 +212,9 @@ defmodule Flashi.Notifications do
   end
 
   @spec notify_listing_flagged(Listing.t()) ::
-          {:ok, Notification.t()} | {:error, Ecto.Changeset.t()}
+          {:ok, Notification.t() | :disabled} | {:error, Ecto.Changeset.t()}
   def notify_listing_flagged(%Listing{} = listing) do
-    create_notification(%{
+    create_notification_if_enabled(listing.user_id, "listing_updates", %{
       user_id: listing.user_id,
       type: :listing_flagged,
       title: "Объявление на проверке",
@@ -226,9 +227,9 @@ defmodule Flashi.Notifications do
   end
 
   @spec notify_listing_expired(Listing.t()) ::
-          {:ok, Notification.t()} | {:error, Ecto.Changeset.t()}
+          {:ok, Notification.t() | :disabled} | {:error, Ecto.Changeset.t()}
   def notify_listing_expired(%Listing{} = listing) do
-    create_notification(%{
+    create_notification_if_enabled(listing.user_id, "listing_updates", %{
       user_id: listing.user_id,
       type: :listing_expired,
       title: "Срок объявления истёк",
@@ -241,9 +242,9 @@ defmodule Flashi.Notifications do
   end
 
   @spec notify_listing_revision_approved(Listing.t(), ListingRevision.t()) ::
-          {:ok, Notification.t()} | {:error, Ecto.Changeset.t()}
+          {:ok, Notification.t() | :disabled} | {:error, Ecto.Changeset.t()}
   def notify_listing_revision_approved(%Listing{} = listing, %ListingRevision{} = revision) do
-    create_notification(%{
+    create_notification_if_enabled(listing.user_id, "listing_updates", %{
       user_id: listing.user_id,
       type: :listing_revision_approved,
       title: "Изменения применены",
@@ -257,9 +258,9 @@ defmodule Flashi.Notifications do
   end
 
   @spec notify_listing_revision_rejected(Listing.t(), ListingRevision.t()) ::
-          {:ok, Notification.t()} | {:error, Ecto.Changeset.t()}
+          {:ok, Notification.t() | :disabled} | {:error, Ecto.Changeset.t()}
   def notify_listing_revision_rejected(%Listing{} = listing, %ListingRevision{} = revision) do
-    create_notification(%{
+    create_notification_if_enabled(listing.user_id, "listing_updates", %{
       user_id: listing.user_id,
       type: :listing_revision_rejected,
       title: "Изменения отклонены",
@@ -283,7 +284,7 @@ defmodule Flashi.Notifications do
     |> Repo.all()
     |> Enum.each(fn follower_id ->
       _ =
-        create_notification(%{
+        create_notification_if_enabled(follower_id, "seller_follows", %{
           user_id: follower_id,
           actor_user_id: listing.user_id,
           type: :followed_seller_posted,
@@ -311,7 +312,7 @@ defmodule Flashi.Notifications do
       if saved_search.user_id != listing.user_id and
            String.contains?(searchable_text, String.downcase(saved_search.query)) do
         _ =
-          create_notification(%{
+          create_notification_if_enabled(saved_search.user_id, "saved_searches", %{
             user_id: saved_search.user_id,
             actor_user_id: listing.user_id,
             type: :saved_search_match,
@@ -371,6 +372,16 @@ defmodule Flashi.Notifications do
   end
 
   defp get_saved_search(_user_id, _query, _city), do: nil
+
+  defp create_notification_if_enabled(user_id, preference_key, attrs) do
+    user = Accounts.get_user(user_id)
+
+    if Accounts.notification_enabled?(user, preference_key) do
+      create_notification(attrs)
+    else
+      {:ok, :disabled}
+    end
+  end
 
   defp create_notification(attrs) do
     %Notification{}

@@ -438,6 +438,27 @@ defmodule FlashiWeb.ShellLive do
     {:noreply, assign(socket, :notification_filter, normalize_notification_filter(filter))}
   end
 
+  def handle_event("toggle_notification_preference", %{"key" => key}, socket) do
+    case socket.assigns.current_user do
+      nil ->
+        {:noreply, redirect(socket, to: ~p"/login")}
+
+      user ->
+        enabled = not notification_preference_enabled?(user, key)
+
+        case Accounts.update_notification_preference(user, key, enabled) do
+          {:ok, updated_user} ->
+            {:noreply, assign(socket, :current_user, updated_user)}
+
+          {:error, :invalid_preference} ->
+            {:noreply, put_flash(socket, :error, "Неизвестная категория уведомлений.")}
+
+          {:error, _changeset} ->
+            {:noreply, put_flash(socket, :error, "Не удалось обновить настройки уведомлений.")}
+        end
+    end
+  end
+
   def handle_event("share_listing", %{"target" => target}, socket) do
     case socket.assigns[:listing] do
       nil ->
@@ -1284,6 +1305,41 @@ defmodule FlashiWeb.ShellLive do
           </div>
 
           <div class="rounded-[32px] border border-border bg-surface p-5">
+            <div class="flex items-center justify-between gap-3">
+              <h2 class="text-lg font-semibold text-primary">Уведомления</h2>
+              <span class="text-xs text-muted">По категориям</span>
+            </div>
+
+            <div class="mt-4 space-y-3">
+              <div
+                :for={{key, title, description} <- notification_preference_options()}
+                class="flex items-center justify-between gap-3 rounded-[24px] border border-border bg-elevated p-4"
+              >
+                <div class="min-w-0">
+                  <p class="text-sm font-medium text-primary"><%= title %></p>
+                  <p class="mt-1 text-xs text-secondary"><%= description %></p>
+                </div>
+                <button
+                  type="button"
+                  phx-click="toggle_notification_preference"
+                  phx-value-key={key}
+                  class={[
+                    "rounded-[20px] px-3 py-2 text-xs font-medium transition",
+                    notification_preference_enabled?(@current_user, key) &&
+                      "bg-gradient-to-r from-sunriseFrom to-sunriseTo text-white",
+                    !notification_preference_enabled?(@current_user, key) &&
+                      "border border-border text-secondary"
+                  ]}
+                >
+                  <%= if notification_preference_enabled?(@current_user, key),
+                    do: "Включены",
+                    else: "Выключены" %>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="rounded-[32px] border border-border bg-surface p-5">
             <h2 class="text-lg font-semibold text-primary">Тема</h2>
             <div class="mt-4 grid grid-cols-2 gap-3">
               <.form for={%{}} action={~p"/auth/theme"} method="post">
@@ -2011,6 +2067,22 @@ defmodule FlashiWeb.ShellLive do
        do: filter
 
   defp normalize_notification_filter(_filter), do: "all"
+
+  defp notification_preference_options do
+    [
+      {"messages", "Сообщения и интерес", "Новые диалоги и входящие сообщения."},
+      {"listing_updates", "Статус объявлений", "Одобрение, проверки и истечение карточек."},
+      {"saved_searches", "Сохранённые поиски", "Новые совпадения по вашим запросам."},
+      {"seller_follows", "Подписки на продавцов",
+       "Новые лоты у продавцов, на которых вы подписаны."},
+      {"deal_updates", "Обновления сделок", "Будет использоваться на следующем этапе сделки."},
+      {"marketing", "Новости Flashi", "Редкие продуктовые анонсы и подборки."}
+    ]
+  end
+
+  defp notification_preference_enabled?(user, key) do
+    Accounts.notification_enabled?(user, key)
+  end
 
   defp shareable_listing?(nil), do: false
 

@@ -21,4 +21,22 @@ defmodule Flashi.AccountsTest do
 
     assert second_user.id == first_user.id
   end
+
+  test "notification preferences can be toggled by category" do
+    assert {:ok, raw_token} = Accounts.create_email_login_token("prefs@example.com")
+    assert {:ok, user, :created} = Accounts.consume_email_login_token(raw_token)
+
+    assert Accounts.notification_enabled?(user, "messages")
+
+    assert {:ok, muted_user} = Accounts.update_notification_preference(user, "messages", false)
+    refute Accounts.notification_enabled?(muted_user, :messages)
+
+    assert {:ok, restored_user} =
+             Accounts.update_notification_preference(muted_user, :messages, true)
+
+    assert Accounts.notification_enabled?(restored_user, "messages")
+
+    assert {:error, :invalid_preference} =
+             Accounts.update_notification_preference(user, "unknown", true)
+  end
 end

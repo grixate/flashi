@@ -1,6 +1,7 @@
 defmodule Flashi.NotificationsTest do
   use Flashi.DataCase, async: true
 
+  alias Flashi.Accounts
   alias Flashi.Accounts.User
   alias Flashi.Catalog
   alias Flashi.Catalog.Category
@@ -182,6 +183,44 @@ defmodule Flashi.NotificationsTest do
     assert Notifications.list_saved_searches(owner) == []
   end
 
+  test "disabled notification preferences suppress matching deliveries" do
+    muted_seller =
+      user_fixture(%{
+        email: "muted-seller@example.com",
+        display_name: "Muted Seller",
+        notification_preferences: notification_preferences_override("messages", false)
+      })
+
+    buyer = user_fixture(%{email: "muted-buyer@example.com", display_name: "Muted Buyer"})
+    category = category_fixture()
+    listing = listing_fixture(muted_seller, category)
+
+    Notifications.mark_all_read(muted_seller)
+
+    assert {:ok, _conversation} = Messaging.flash_interest(listing, buyer)
+
+    refute Enum.any?(Notifications.list_notifications(muted_seller), &(&1.type == :new_interest))
+
+    seller =
+      user_fixture(%{email: "follow-poster@example.com", display_name: "Follow Poster"})
+
+    muted_follower =
+      user_fixture(%{
+        email: "muted-follower@example.com",
+        display_name: "Muted Follower",
+        notification_preferences: notification_preferences_override("seller_follows", false)
+      })
+
+    assert {:ok, _follow} = Notifications.follow_seller(muted_follower, seller)
+
+    _listing = listing_fixture(seller, category)
+
+    refute Enum.any?(
+             Notifications.list_notifications(muted_follower),
+             &(&1.type == :followed_seller_posted)
+           )
+  end
+
   defp user_fixture(attrs) do
     unique = System.unique_integer([:positive])
 
@@ -223,5 +262,10 @@ defmodule Flashi.NotificationsTest do
       })
 
     Catalog.get_listing!(listing.id)
+  end
+
+  defp notification_preferences_override(key, enabled) do
+    Accounts.default_notification_preferences()
+    |> Map.update!(key, &Map.put(&1, "enabled", enabled))
   end
 end

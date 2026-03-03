@@ -222,6 +222,47 @@ defmodule Flashi.Accounts do
     end
   end
 
+  @spec update_notification_preference(User.t(), atom() | String.t(), boolean()) ::
+          {:ok, User.t()} | {:error, Ecto.Changeset.t() | :invalid_preference}
+  def update_notification_preference(%User{} = user, key, enabled) when is_boolean(enabled) do
+    normalized_key = to_string(key)
+
+    case Map.get(@notification_defaults, normalized_key) do
+      nil ->
+        {:error, :invalid_preference}
+
+      default_group ->
+        current_preferences = merged_notification_preferences(user)
+
+        updated_group =
+          current_preferences
+          |> Map.get(normalized_key, default_group)
+          |> Map.merge(default_group)
+          |> Map.put("enabled", enabled)
+
+        user
+        |> User.changeset(%{
+          notification_preferences: Map.put(current_preferences, normalized_key, updated_group)
+        })
+        |> Repo.update()
+    end
+  end
+
+  @spec notification_enabled?(User.t() | nil, atom() | String.t()) :: boolean()
+  def notification_enabled?(nil, _key), do: false
+
+  def notification_enabled?(%User{} = user, key) do
+    normalized_key = to_string(key)
+    default_group = Map.get(@notification_defaults, normalized_key, %{"enabled" => true})
+
+    group =
+      user
+      |> merged_notification_preferences()
+      |> Map.get(normalized_key, default_group)
+
+    Map.get(group, "enabled", Map.get(default_group, "enabled", true)) == true
+  end
+
   @spec update_user_profile(User.t(), map()) :: {:ok, User.t()} | {:error, Ecto.Changeset.t()}
   def update_user_profile(%User{} = user, attrs) do
     sanitized_attrs =
@@ -261,6 +302,24 @@ defmodule Flashi.Accounts do
           {:error, changeset} -> Repo.rollback(changeset)
         end
     end
+  end
+
+  defp merged_notification_preferences(%User{} = user) do
+    user_preferences = user.notification_preferences || %{}
+
+    Enum.reduce(@notification_defaults, @notification_defaults, fn {key, default_group}, acc ->
+      merged_group =
+        case Map.get(user_preferences, key) do
+          group when is_map(group) -> Map.merge(default_group, stringify_keys(group))
+          _ -> default_group
+        end
+
+      Map.put(acc, key, merged_group)
+    end)
+  end
+
+  defp stringify_keys(map) do
+    Enum.into(map, %{}, fn {key, value} -> {to_string(key), value} end)
   end
 
   defp validate_email(email) do
