@@ -24,6 +24,17 @@ defmodule Flashi.Trust do
     |> Repo.all()
   end
 
+  @spec list_received_reviews(User.t() | nil) :: [Deal.t()]
+  def list_received_reviews(nil), do: []
+
+  def list_received_reviews(user) do
+    Deal
+    |> where([deal], deal.seller_id == ^user.id and not is_nil(deal.buyer_rating))
+    |> order_by([deal], desc: deal.buyer_rated_at, desc: deal.updated_at, desc: deal.inserted_at)
+    |> preload([:listing, :buyer])
+    |> Repo.all()
+  end
+
   @spec get_deal(Ecto.UUID.t() | nil) :: Deal.t() | nil
   def get_deal(nil), do: nil
 

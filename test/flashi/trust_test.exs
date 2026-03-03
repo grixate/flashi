@@ -146,6 +146,40 @@ defmodule Flashi.TrustTest do
     assert changeset.errors[:buyer_review]
   end
 
+  test "seller review history returns rated deals with buyer and listing" do
+    seller = user_fixture(%{email: "trust-review-history-seller@example.com"})
+    buyer = user_fixture(%{email: "trust-review-history-buyer@example.com"})
+    category = category_fixture()
+
+    {:ok, listing} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "MacBook Air M3",
+        "description" => "Без царапин и с зарядкой",
+        "price" => "97000",
+        "price_type" => "fixed",
+        "condition" => "like_new",
+        "city" => "moscow"
+      })
+
+    listing = Catalog.get_listing!(listing.id)
+
+    assert {:ok, conversation} = Messaging.flash_interest(listing, buyer)
+    assert {:ok, deal} = Trust.mark_listing_sold(conversation, seller)
+    assert {:ok, confirmed_deal} = Trust.confirm_deal(deal, buyer)
+
+    assert {:ok, rated_deal} =
+             Trust.rate_seller(confirmed_deal, buyer, %{
+               "buyer_rating" => "4",
+               "buyer_review" => "Быстро договорились"
+             })
+
+    assert [review] = Trust.list_received_reviews(seller)
+    assert review.id == rated_deal.id
+    assert review.buyer.id == buyer.id
+    assert review.listing.id == listing.id
+  end
+
   defp user_fixture(attrs) do
     unique = System.unique_integer([:positive])
 

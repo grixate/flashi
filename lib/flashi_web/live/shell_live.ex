@@ -99,6 +99,8 @@ defmodule FlashiWeb.ShellLive do
        public_user_follower_count: 0,
        profile_deals: [],
        profile_listings: [],
+       profile_reviews: [],
+       public_user_reviews: [],
        revision_form: nil,
        saved_searches: [],
        search_query: "",
@@ -179,6 +181,7 @@ defmodule FlashiWeb.ShellLive do
 
           {%{
              profile_deals: Trust.list_user_deals(user),
+             profile_reviews: Trust.list_received_reviews(user),
              profile_listings: if(user, do: Catalog.list_user_listings(user), else: [])
            }, base_copy}
 
@@ -211,7 +214,9 @@ defmodule FlashiWeb.ShellLive do
              public_user: public_user,
              public_user_follower_count: follower_count,
              follows_public_user: follow_state,
-             profile_listings: profile_listings
+             profile_listings: profile_listings,
+             public_user_reviews:
+               if(public_user, do: Trust.list_received_reviews(public_user), else: [])
            }, base_copy}
 
         _ ->
@@ -1561,6 +1566,22 @@ defmodule FlashiWeb.ShellLive do
               </div>
             <% end %>
           </div>
+
+          <div class="rounded-[32px] border border-border bg-surface p-5">
+            <div class="flex items-center justify-between gap-3">
+              <h2 class="text-lg font-semibold text-primary">Отзывы покупателей</h2>
+              <span class="text-xs text-muted"><%= length(@profile_reviews) %></span>
+            </div>
+            <%= if @profile_reviews == [] do %>
+              <p class="mt-3 text-sm text-secondary">
+                Отзывы появятся после завершённых сделок и оценок от покупателей.
+              </p>
+            <% else %>
+              <div class="mt-4 space-y-3">
+                <.review_card :for={review <- @profile_reviews} review={review} />
+              </div>
+            <% end %>
+          </div>
         </section>
 
         <section :if={@live_action == :settings} class="space-y-4">
@@ -1792,6 +1813,22 @@ defmodule FlashiWeb.ShellLive do
               </div>
             <% end %>
           </div>
+
+          <div class="rounded-[32px] border border-border bg-surface p-5">
+            <div class="flex items-center justify-between gap-3">
+              <h2 class="text-lg font-semibold text-primary">Отзывы покупателей</h2>
+              <span class="text-xs text-muted"><%= length(@public_user_reviews) %></span>
+            </div>
+            <%= if @public_user_reviews == [] do %>
+              <p class="mt-3 text-sm text-secondary">
+                У этого продавца пока нет опубликованных отзывов.
+              </p>
+            <% else %>
+              <div class="mt-4 space-y-3">
+                <.review_card :for={review <- @public_user_reviews} review={review} />
+              </div>
+            <% end %>
+          </div>
         </section>
 
         <section :if={@live_action == :user and is_nil(@public_user)} class="space-y-4">
@@ -2005,6 +2042,22 @@ defmodule FlashiWeb.ShellLive do
         <p class="mt-3 text-sm leading-6 text-secondary"><%= @notification.body %></p>
       </div>
     <% end %>
+    """
+  end
+
+  attr :review, :any, required: true
+
+  defp review_card(assigns) do
+    ~H"""
+    <div class="rounded-[24px] border border-border bg-elevated p-4">
+      <div class="flex items-center justify-between gap-3">
+        <p class="text-sm font-medium text-primary"><%= @review.listing.title %></p>
+        <span class="text-xs text-secondary"><%= deal_rating_copy(@review) %></span>
+      </div>
+      <p class="mt-2 text-xs text-secondary"><%= review_author_copy(@review) %></p>
+      <p class="mt-3 text-sm leading-6 text-primary"><%= deal_review_body(@review) %></p>
+      <p class="mt-2 text-xs text-muted"><%= review_timestamp_copy(@review) %></p>
+    </div>
     """
   end
 
@@ -2347,6 +2400,9 @@ defmodule FlashiWeb.ShellLive do
 
   defp deal_rating_copy(_deal), do: nil
 
+  defp deal_review_body(%{buyer_review: review}) when is_binary(review), do: review
+  defp deal_review_body(_deal), do: "Без текстового комментария."
+
   defp can_mark_deal_sold?(conversation, nil, current_user)
        when not is_nil(conversation) and not is_nil(current_user),
        do: conversation.seller_id == current_user.id and conversation.listing.status == :active
@@ -2379,6 +2435,16 @@ defmodule FlashiWeb.ShellLive do
 
   defp seller_reputation_copy(%{average_rating: average_rating, verified_deal_count: deal_count}),
     do: "#{average_rating} ★ · #{deal_count} сделок"
+
+  defp review_author_copy(%{buyer: buyer}) when not is_nil(buyer),
+    do: "Покупатель: #{buyer.display_name || buyer.email || "Покупатель"}"
+
+  defp review_author_copy(_deal), do: "Покупатель"
+
+  defp review_timestamp_copy(%{buyer_rated_at: %DateTime{} = rated_at}),
+    do: "Отзыв оставлен #{chat_timestamp(rated_at)}"
+
+  defp review_timestamp_copy(_deal), do: "Отзыв сохранён после завершения сделки."
 
   defp deal_rating_options do
     Enum.map(5..1//-1, &{"#{&1} ★", &1})
