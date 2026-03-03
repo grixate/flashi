@@ -519,6 +519,37 @@ defmodule FlashiWeb.ShellLive do
     end
   end
 
+  def handle_event("finalize_unverified_deal", _params, socket) do
+    case socket.assigns do
+      %{current_user: nil} ->
+        {:noreply, redirect(socket, to: ~p"/login")}
+
+      %{current_user: user, conversation_deal: deal, conversation: conversation}
+      when not is_nil(user) and not is_nil(deal) and not is_nil(conversation) ->
+        case Trust.finalize_unverified(deal, user) do
+          {:ok, _deal} ->
+            {:noreply,
+             socket
+             |> refresh_chat_thread(conversation.id)
+             |> put_flash(:info, "Сделка закрыта без подтверждения покупателя.")}
+
+          {:error, :forbidden} ->
+            {:noreply,
+             put_flash(
+               socket,
+               :error,
+               "Только продавец может завершить сделку без подтверждения."
+             )}
+
+          {:error, :invalid_state} ->
+            {:noreply, put_flash(socket, :error, "Сделка уже закрыта или недоступна.")}
+        end
+
+      _ ->
+        {:noreply, put_flash(socket, :error, "Сделка недоступна.")}
+    end
+  end
+
   def handle_event("share_listing", %{"target" => target}, socket) do
     case socket.assigns[:listing] do
       nil ->
@@ -1303,6 +1334,15 @@ defmodule FlashiWeb.ShellLive do
                 class="sunrise-button px-4 py-3"
               >
                 Подтвердить сделку
+              </button>
+
+              <button
+                :if={can_finalize_unverified_deal?(@conversation_deal, @current_user)}
+                type="button"
+                phx-click="finalize_unverified_deal"
+                class="rounded-[20px] border border-border px-4 py-3 text-sm font-medium text-secondary"
+              >
+                Закрыть без подтверждения
               </button>
             </div>
           </div>
@@ -2167,6 +2207,13 @@ defmodule FlashiWeb.ShellLive do
        when not is_nil(current_user) and buyer_id == current_user.id,
        do: "Продавец отметил лот как проданный. Подтвердите сделку, если товар передан."
 
+  defp deal_status_banner(
+         %{status: :pending_buyer_confirmation, seller_id: seller_id},
+         current_user
+       )
+       when not is_nil(current_user) and seller_id == current_user.id,
+       do: "Сделка ждёт покупателя. Если он не отвечает, её можно закрыть без подтверждения."
+
   defp deal_status_banner(%{status: :pending_buyer_confirmation}, _current_user),
     do: "Сделка создана и ожидает подтверждение покупателя."
 
@@ -2202,6 +2249,15 @@ defmodule FlashiWeb.ShellLive do
        do: buyer_id == current_user.id
 
   defp can_confirm_deal?(_deal, _current_user), do: false
+
+  defp can_finalize_unverified_deal?(
+         %{status: :pending_buyer_confirmation, seller_id: seller_id},
+         current_user
+       )
+       when not is_nil(current_user),
+       do: seller_id == current_user.id
+
+  defp can_finalize_unverified_deal?(_deal, _current_user), do: false
 
   defp notification_path(%{data: %{"path" => path}}) when is_binary(path), do: path
   defp notification_path(_notification), do: nil

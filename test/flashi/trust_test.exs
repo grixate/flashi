@@ -47,6 +47,39 @@ defmodule Flashi.TrustTest do
     assert buyer_after.verified_deal_count == 1
   end
 
+  test "seller can close a pending deal without buyer confirmation" do
+    seller = user_fixture(%{email: "trust-unverified-seller@example.com"})
+    buyer = user_fixture(%{email: "trust-unverified-buyer@example.com"})
+    category = category_fixture()
+
+    {:ok, listing} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "Apple Watch Ultra 2",
+        "description" => "С ремешком и зарядкой",
+        "price" => "47000",
+        "price_type" => "fixed",
+        "condition" => "like_new",
+        "city" => "moscow"
+      })
+
+    listing = Catalog.get_listing!(listing.id)
+
+    assert {:ok, conversation} = Messaging.flash_interest(listing, buyer)
+    assert {:ok, deal} = Trust.mark_listing_sold(conversation, seller)
+    assert {:ok, unverified_deal} = Trust.finalize_unverified(deal, seller)
+
+    assert unverified_deal.status == :unverified
+
+    seller_after = Repo.get!(User, seller.id)
+    buyer_after = Repo.get!(User, buyer.id)
+
+    assert seller_after.deal_count == 1
+    assert seller_after.verified_deal_count == 0
+    assert buyer_after.deal_count == 1
+    assert buyer_after.verified_deal_count == 0
+  end
+
   defp user_fixture(attrs) do
     unique = System.unique_integer([:positive])
 

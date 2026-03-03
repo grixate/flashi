@@ -130,10 +130,50 @@ defmodule Flashi.Trust do
     end
   end
 
+  @spec finalize_unverified(Deal.t(), User.t()) ::
+          {:ok, Deal.t()} | {:error, :forbidden | :invalid_state}
+  def finalize_unverified(%Deal{} = deal, %User{} = seller) do
+    cond do
+      deal.seller_id != seller.id ->
+        {:error, :forbidden}
+
+      deal.status == :unverified ->
+        {:ok, get_deal!(deal.id)}
+
+      deal.status != :pending_buyer_confirmation ->
+        {:error, :invalid_state}
+
+      true ->
+        Repo.transaction(fn ->
+          with {:ok, updated_deal} <-
+                 deal
+                 |> change(%{status: :unverified})
+                 |> Repo.update() do
+            increment_deal_counts(updated_deal.seller_id)
+            increment_deal_counts(updated_deal.buyer_id)
+
+            get_deal!(updated_deal.id)
+          else
+            {:error, %Ecto.Changeset{} = changeset} -> Repo.rollback(changeset)
+          end
+        end)
+        |> case do
+          {:ok, updated_deal} -> {:ok, updated_deal}
+          {:error, %Ecto.Changeset{}} -> {:error, :invalid_state}
+        end
+    end
+  end
+
   defp increment_verified_deal_counts(user_id) do
     User
     |> where([user], user.id == ^user_id)
     |> Repo.update_all(inc: [deal_count: 1, verified_deal_count: 1])
+  end
+
+  defp increment_deal_counts(user_id) do
+    User
+    |> where([user], user.id == ^user_id)
+    |> Repo.update_all(inc: [deal_count: 1])
   end
 
   defp get_deal!(id) do

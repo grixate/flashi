@@ -381,6 +381,48 @@ defmodule FlashiWeb.ShellLiveTest do
     assert profile_html =~ "Nintendo Switch OLED"
   end
 
+  test "chat thread lets seller close a deal without buyer confirmation", %{conn: conn} do
+    seller =
+      user_fixture(%{
+        email: "deal-unverified-seller@example.com",
+        display_name: "Fallback Seller"
+      })
+
+    buyer =
+      user_fixture(%{email: "deal-unverified-buyer@example.com", display_name: "Fallback Buyer"})
+
+    category = category_fixture()
+
+    {:ok, listing} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "Apple Watch Ultra 2",
+        "description" => "Полный комплект и гарантия",
+        "price" => "47000",
+        "price_type" => "fixed",
+        "condition" => "like_new",
+        "city" => "moscow"
+      })
+
+    assert {:ok, conversation} = Messaging.flash_interest(Catalog.get_listing!(listing.id), buyer)
+
+    seller_conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(seller)
+
+    {:ok, seller_view, _seller_html} = live(seller_conn, ~p"/chats/#{conversation.id}")
+
+    render_click(seller_view, "mark_listing_sold")
+    assert render(seller_view) =~ "Закрыть без подтверждения"
+
+    render_click(seller_view, "finalize_unverified_deal")
+
+    updated = render(seller_view)
+    assert updated =~ "Без подтверждения"
+    refute updated =~ "Закрыть без подтверждения"
+
+    [deal] = Trust.list_user_deals(seller)
+    assert deal.status == :unverified
+  end
+
   defp user_fixture(attrs \\ %{}) do
     unique = System.unique_integer([:positive])
 
