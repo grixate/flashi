@@ -90,6 +90,7 @@ defmodule FlashiWeb.ShellLive do
        message_form: to_form(message_changeset, as: :message),
        messages: [],
        notifications: [],
+       notification_filter: "all",
        public_user: nil,
        public_user_follower_count: 0,
        profile_listings: [],
@@ -380,6 +381,10 @@ defmodule FlashiWeb.ShellLive do
      |> assign(:notifications, Notifications.list_notifications(socket.assigns.current_user))
      |> assign(:notification_count, Notifications.unread_count(socket.assigns.current_user))
      |> put_flash(:info, "Все уведомления отмечены прочитанными.")}
+  end
+
+  def handle_event("set_notification_filter", %{"filter" => filter}, socket) do
+    {:noreply, assign(socket, :notification_filter, normalize_notification_filter(filter))}
   end
 
   def handle_event("share_listing", %{"target" => target}, socket) do
@@ -1004,16 +1009,53 @@ defmodule FlashiWeb.ShellLive do
                 Прочитать всё
               </button>
             </div>
+
+            <div class="mt-4 flex flex-wrap gap-2">
+              <button
+                :for={{value, label} <- notification_filter_options()}
+                type="button"
+                phx-click="set_notification_filter"
+                phx-value-filter={value}
+                class={[
+                  "rounded-full px-3 py-2 text-xs font-medium transition",
+                  @notification_filter == value &&
+                    "bg-gradient-to-r from-sunriseFrom to-sunriseTo text-white",
+                  @notification_filter != value && "border border-border bg-surface text-secondary"
+                ]}
+              >
+                <%= label %>
+              </button>
+            </div>
           </div>
 
-          <%= if @notifications == [] do %>
+          <%= if filtered_notifications(@notifications, @notification_filter) == [] do %>
             <div class="rounded-[32px] border border-border bg-surface p-5 text-sm text-secondary">
               Пока нет уведомлений.
             </div>
           <% else %>
-            <div class="space-y-3">
-              <.notification_card :for={notification <- @notifications} notification={notification} />
-            </div>
+            <%= if unread_notifications(@notifications, @notification_filter) != [] do %>
+              <div class="rounded-[32px] border border-border bg-surface p-5">
+                <p class="text-xs uppercase tracking-[0.22em] text-muted">Новые</p>
+                <div class="mt-4 space-y-3">
+                  <.notification_card
+                    :for={notification <- unread_notifications(@notifications, @notification_filter)}
+                    notification={notification}
+                  />
+                </div>
+              </div>
+            <% end %>
+
+            <%= if read_notifications(@notifications, @notification_filter) != [] do %>
+              <div class="rounded-[32px] border border-border bg-surface p-5">
+                <p class="text-xs uppercase tracking-[0.22em] text-muted">Ранее</p>
+                <div class="mt-4 space-y-3">
+                  <.notification_card
+                    :for={notification <- read_notifications(@notifications, @notification_filter)}
+                    notification={notification}
+                  />
+                </div>
+              </div>
+            <% end %>
           <% end %>
         </section>
 
@@ -1778,6 +1820,57 @@ defmodule FlashiWeb.ShellLive do
   defp notification_state_copy(_notification), do: "Прочитано"
 
   defp notification_timestamp(timestamp), do: chat_timestamp(timestamp)
+
+  defp notification_filter_options do
+    [
+      {"all", "Все"},
+      {"activity", "Активность"},
+      {"listings", "Лоты"},
+      {"discovery", "Поиск"}
+    ]
+  end
+
+  defp filtered_notifications(notifications, filter) do
+    Enum.filter(notifications, &notification_matches_filter?(&1, filter))
+  end
+
+  defp unread_notifications(notifications, filter) do
+    notifications
+    |> filtered_notifications(filter)
+    |> Enum.filter(&is_nil(&1.read_at))
+  end
+
+  defp read_notifications(notifications, filter) do
+    notifications
+    |> filtered_notifications(filter)
+    |> Enum.reject(&is_nil(&1.read_at))
+  end
+
+  defp notification_matches_filter?(_notification, "all"), do: true
+
+  defp notification_matches_filter?(notification, "activity"),
+    do: notification.type in [:new_interest, :new_message]
+
+  defp notification_matches_filter?(notification, "listings"),
+    do:
+      notification.type in [
+        :listing_approved,
+        :listing_flagged,
+        :listing_expired,
+        :listing_revision_approved,
+        :listing_revision_rejected
+      ]
+
+  defp notification_matches_filter?(notification, "discovery"),
+    do: notification.type in [:followed_seller_posted, :saved_search_match]
+
+  defp notification_matches_filter?(_notification, _filter), do: true
+
+  defp normalize_notification_filter(filter)
+       when filter in ["all", "activity", "listings", "discovery"],
+       do: filter
+
+  defp normalize_notification_filter(_filter), do: "all"
 
   defp shareable_listing?(nil), do: false
 

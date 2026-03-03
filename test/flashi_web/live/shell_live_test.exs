@@ -121,6 +121,55 @@ defmodule FlashiWeb.ShellLiveTest do
     assert html =~ "Buyer Bell"
   end
 
+  test "notifications page filters listing and activity notifications", %{conn: conn} do
+    seller =
+      user_fixture(%{
+        email: "seller-notifications-filter@example.com",
+        display_name: "Seller Filter"
+      })
+
+    buyer =
+      user_fixture(%{
+        email: "buyer-notifications-filter@example.com",
+        display_name: "Buyer Filter"
+      })
+
+    category = category_fixture()
+
+    {:ok, listing} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "Canon EOS R8",
+        "description" => "Свежая камера с комплектом",
+        "price" => "120000",
+        "price_type" => "fixed",
+        "condition" => "like_new",
+        "city" => "moscow"
+      })
+
+    assert {:ok, _conversation} =
+             Messaging.flash_interest(Catalog.get_listing!(listing.id), buyer)
+
+    conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(seller)
+
+    {:ok, view, html} = live(conn, ~p"/notifications")
+
+    assert html =~ "Объявление одобрено"
+    assert html =~ "Новый интерес"
+
+    render_click(view, "set_notification_filter", %{"filter" => "activity"})
+
+    activity_html = render(view)
+    assert activity_html =~ "Новый интерес"
+    refute activity_html =~ "Объявление одобрено"
+
+    render_click(view, "set_notification_filter", %{"filter" => "listings"})
+
+    listing_html = render(view)
+    assert listing_html =~ "Объявление одобрено"
+    refute listing_html =~ "Новый интерес"
+  end
+
   test "chat thread shows sent state after posting a message", %{conn: conn} do
     seller = user_fixture(%{email: "seller-read-live@example.com", display_name: "Seller Read"})
     buyer = user_fixture(%{email: "buyer-read-live@example.com", display_name: "Buyer Read"})
