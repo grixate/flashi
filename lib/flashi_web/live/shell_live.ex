@@ -97,6 +97,8 @@ defmodule FlashiWeb.ShellLive do
        notification_filter: "all",
        public_user: nil,
        public_user_follower_count: 0,
+       profile_action_deals: [],
+       profile_completed_deals: [],
        profile_deals: [],
        profile_listings: [],
        profile_reviews: [],
@@ -180,7 +182,12 @@ defmodule FlashiWeb.ShellLive do
           user = socket.assigns.current_user
           profile_deals = user |> Trust.list_user_deals() |> prioritize_profile_deals(user)
 
+          {profile_action_deals, profile_completed_deals} =
+            split_profile_deals(profile_deals, user)
+
           {%{
+             profile_action_deals: profile_action_deals,
+             profile_completed_deals: profile_completed_deals,
              profile_deals: profile_deals,
              profile_reviews: Trust.list_received_reviews(user),
              profile_listings: if(user, do: Catalog.list_user_listings(user), else: [])
@@ -1626,36 +1633,77 @@ defmodule FlashiWeb.ShellLive do
                 Пока нет сделок. Они появятся после продажи и подтверждения в чате.
               </p>
             <% else %>
-              <p
-                :if={action_required_summary_copy(@profile_deals, @current_user)}
-                class="mt-3 text-xs text-secondary"
-              >
-                Сначала показаны сделки, где нужен ваш следующий шаг.
-              </p>
-              <div class="mt-4 space-y-3">
-                <div
-                  :for={deal <- @profile_deals}
-                  class="rounded-[24px] border border-border bg-elevated p-4"
-                >
+              <div class="mt-4 space-y-4">
+                <div :if={@profile_action_deals != []} class="space-y-3">
                   <div class="flex items-center justify-between gap-3">
-                    <p class="text-sm font-medium text-primary"><%= deal.listing.title %></p>
-                    <span class={deal_badge_classes(deal.status)}>
-                      <%= deal_status_for_user_copy(deal, @current_user) %>
+                    <p class="text-xs font-semibold uppercase tracking-[0.22em] text-muted">
+                      Нужен ваш шаг
+                    </p>
+                    <span class="text-xs text-secondary"><%= length(@profile_action_deals) %></span>
+                  </div>
+                  <div class="space-y-3">
+                    <div
+                      :for={deal <- @profile_action_deals}
+                      class="rounded-[24px] border border-border bg-elevated p-4"
+                    >
+                      <div class="flex items-center justify-between gap-3">
+                        <p class="text-sm font-medium text-primary"><%= deal.listing.title %></p>
+                        <span class={deal_badge_classes(deal.status)}>
+                          <%= deal_status_for_user_copy(deal, @current_user) %>
+                        </span>
+                      </div>
+                      <p class="mt-2 text-xs text-secondary">
+                        <%= deal_party_label(deal, @current_user) %>
+                      </p>
+                      <p class="mt-1 text-xs text-muted"><%= deal_timing_copy(deal) %></p>
+                      <p
+                        :if={profile_deal_follow_up_copy(deal, @current_user)}
+                        class="mt-1 text-xs text-muted"
+                      >
+                        <%= profile_deal_follow_up_copy(deal, @current_user) %>
+                      </p>
+                      <p :if={deal_rating_copy(deal)} class="mt-2 text-xs text-secondary">
+                        <%= deal_rating_copy(deal) %>
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div :if={@profile_completed_deals != []} class="space-y-3">
+                  <div class="flex items-center justify-between gap-3">
+                    <p class="text-xs font-semibold uppercase tracking-[0.22em] text-muted">
+                      Завершены и без срочных действий
+                    </p>
+                    <span class="text-xs text-secondary">
+                      <%= length(@profile_completed_deals) %>
                     </span>
                   </div>
-                  <p class="mt-2 text-xs text-secondary">
-                    <%= deal_party_label(deal, @current_user) %>
-                  </p>
-                  <p class="mt-1 text-xs text-muted"><%= deal_timing_copy(deal) %></p>
-                  <p
-                    :if={profile_deal_follow_up_copy(deal, @current_user)}
-                    class="mt-1 text-xs text-muted"
-                  >
-                    <%= profile_deal_follow_up_copy(deal, @current_user) %>
-                  </p>
-                  <p :if={deal_rating_copy(deal)} class="mt-2 text-xs text-secondary">
-                    <%= deal_rating_copy(deal) %>
-                  </p>
+                  <div class="space-y-3">
+                    <div
+                      :for={deal <- @profile_completed_deals}
+                      class="rounded-[24px] border border-border bg-elevated p-4"
+                    >
+                      <div class="flex items-center justify-between gap-3">
+                        <p class="text-sm font-medium text-primary"><%= deal.listing.title %></p>
+                        <span class={deal_badge_classes(deal.status)}>
+                          <%= deal_status_for_user_copy(deal, @current_user) %>
+                        </span>
+                      </div>
+                      <p class="mt-2 text-xs text-secondary">
+                        <%= deal_party_label(deal, @current_user) %>
+                      </p>
+                      <p class="mt-1 text-xs text-muted"><%= deal_timing_copy(deal) %></p>
+                      <p
+                        :if={profile_deal_follow_up_copy(deal, @current_user)}
+                        class="mt-1 text-xs text-muted"
+                      >
+                        <%= profile_deal_follow_up_copy(deal, @current_user) %>
+                      </p>
+                      <p :if={deal_rating_copy(deal)} class="mt-2 text-xs text-secondary">
+                        <%= deal_rating_copy(deal) %>
+                      </p>
+                    </div>
+                  </div>
                 </div>
               </div>
             <% end %>
@@ -2715,6 +2763,13 @@ defmodule FlashiWeb.ShellLive do
   end
 
   defp prioritize_profile_deals(deals, _current_user), do: deals
+
+  defp split_profile_deals(deals, current_user)
+       when is_list(deals) and not is_nil(current_user) do
+    Enum.split_with(deals, &deal_requires_action?(&1, current_user))
+  end
+
+  defp split_profile_deals(deals, _current_user), do: {deals, []}
 
   defp profile_action_required_count(deals, current_user)
        when is_list(deals) and not is_nil(current_user) do

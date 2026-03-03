@@ -607,11 +607,19 @@ defmodule FlashiWeb.ShellLiveTest do
     {:ok, confirmed_buyer_view, _html} = live(buyer_conn, ~p"/chats/#{confirmed_conversation.id}")
     render_click(confirmed_buyer_view, "confirm_deal")
 
+    render_submit(confirmed_buyer_view, "submit_deal_review", %{
+      "deal_review" => %{
+        "buyer_rating" => "5",
+        "buyer_review" => "Подтвердил и оценил"
+      }
+    })
+
     {:ok, _profile_view, profile_html} = live(buyer_conn, ~p"/profile")
 
-    assert profile_html =~ "Нужен ваш шаг: 2"
+    assert profile_html =~ "Нужен ваш шаг: 1"
     assert profile_html =~ "Нужно подтвердить: 1"
-    assert profile_html =~ "Сначала показаны сделки, где нужен ваш следующий шаг."
+    assert profile_html =~ "Нужен ваш шаг"
+    assert profile_html =~ "Завершены и без срочных действий"
 
     {pending_index, _} = :binary.match(profile_html, "Pending Deal Item")
     {confirmed_index, _} = :binary.match(profile_html, "Confirmed Deal Item")
