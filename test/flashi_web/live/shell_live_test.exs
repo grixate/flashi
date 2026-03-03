@@ -377,6 +377,9 @@ defmodule FlashiWeb.ShellLiveTest do
     assert deal.status == :confirmed
 
     {:ok, _profile_view, profile_html} = live(seller_conn, ~p"/profile")
+    assert profile_html =~ "Репутация"
+    assert profile_html =~ "Подтверждено: 1"
+    assert profile_html =~ "Без подтверждения: 0"
     assert profile_html =~ "Мои сделки"
     assert profile_html =~ "Nintendo Switch OLED"
   end
@@ -515,7 +518,10 @@ defmodule FlashiWeb.ShellLiveTest do
     assert profile_html =~ "Public Review Buyer"
     assert profile_html =~ "Kindle Paperwhite"
     assert profile_html =~ "Вежливый продавец и быстрая встреча"
-    assert profile_html =~ "5 ★"
+    assert profile_html =~ "Средняя оценка: 5"
+    assert profile_html =~ "Отзывов: 1"
+    assert profile_html =~ "Подтверждено: 1"
+    assert profile_html =~ "Без подтверждения: 0"
   end
 
   test "notifications page filters deal notifications", %{conn: conn} do

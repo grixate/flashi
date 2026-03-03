@@ -1517,6 +1517,12 @@ defmodule FlashiWeb.ShellLive do
             </.form>
           </div>
 
+          <.reputation_snapshot
+            :if={@current_user}
+            user={@current_user}
+            review_count={length(@profile_reviews)}
+          />
+
           <div class="rounded-[32px] border border-border bg-surface p-5">
             <div class="flex items-center justify-between gap-3">
               <h2 class="text-lg font-semibold text-primary">Мои сделки</h2>
@@ -1803,6 +1809,8 @@ defmodule FlashiWeb.ShellLive do
             </div>
           </div>
 
+          <.reputation_snapshot user={@public_user} review_count={length(@public_user_reviews)} />
+
           <div class="rounded-[32px] border border-border bg-surface p-5">
             <h2 class="text-lg font-semibold text-primary">Активные объявления</h2>
             <%= if @profile_listings == [] do %>
@@ -2057,6 +2065,31 @@ defmodule FlashiWeb.ShellLive do
       <p class="mt-2 text-xs text-secondary"><%= review_author_copy(@review) %></p>
       <p class="mt-3 text-sm leading-6 text-primary"><%= deal_review_body(@review) %></p>
       <p class="mt-2 text-xs text-muted"><%= review_timestamp_copy(@review) %></p>
+    </div>
+    """
+  end
+
+  attr :user, :any, required: true
+  attr :review_count, :integer, required: true
+
+  defp reputation_snapshot(assigns) do
+    ~H"""
+    <div class="rounded-[32px] border border-border bg-surface p-5">
+      <h2 class="text-lg font-semibold text-primary">Репутация</h2>
+      <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <p class="rounded-[20px] border border-border bg-elevated px-4 py-3 text-sm text-primary">
+          <%= rating_summary_copy(@user) %>
+        </p>
+        <p class="rounded-[20px] border border-border bg-elevated px-4 py-3 text-sm text-primary">
+          <%= review_count_copy(@review_count) %>
+        </p>
+        <p class="rounded-[20px] border border-border bg-elevated px-4 py-3 text-sm text-primary">
+          <%= verified_deal_count_copy(@user) %>
+        </p>
+        <p class="rounded-[20px] border border-border bg-elevated px-4 py-3 text-sm text-primary">
+          <%= unverified_deal_count_copy(@user) %>
+        </p>
+      </div>
     </div>
     """
   end
@@ -2445,6 +2478,26 @@ defmodule FlashiWeb.ShellLive do
     do: "Отзыв оставлен #{chat_timestamp(rated_at)}"
 
   defp review_timestamp_copy(_deal), do: "Отзыв сохранён после завершения сделки."
+
+  defp rating_summary_copy(nil), do: "Средняя оценка: пока нет"
+  defp rating_summary_copy(%{average_rating: nil}), do: "Средняя оценка: пока нет"
+
+  defp rating_summary_copy(%{average_rating: average_rating}),
+    do: "Средняя оценка: #{average_rating} ★"
+
+  defp review_count_copy(review_count), do: "Отзывов: #{review_count}"
+
+  defp verified_deal_count_copy(%{verified_deal_count: count}),
+    do: "Подтверждено: #{count || 0}"
+
+  defp verified_deal_count_copy(_user), do: "Подтверждено: 0"
+
+  defp unverified_deal_count_copy(%{deal_count: deal_count, verified_deal_count: verified_count}) do
+    unverified_count = max((deal_count || 0) - (verified_count || 0), 0)
+    "Без подтверждения: #{unverified_count}"
+  end
+
+  defp unverified_deal_count_copy(_user), do: "Без подтверждения: 0"
 
   defp deal_rating_options do
     Enum.map(5..1//-1, &{"#{&1} ★", &1})
