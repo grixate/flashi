@@ -434,6 +434,14 @@ defmodule Flashi.Catalog do
             revision
             |> change(%{status: :rejected, moderation_result: moderation_payload})
             |> Repo.update()
+            |> case do
+              {:ok, updated_revision} ->
+                _ = Notifications.notify_listing_revision_rejected(listing, updated_revision)
+                {:ok, updated_revision}
+
+              {:error, changeset} ->
+                {:error, changeset}
+            end
           else
             Repo.transaction(fn ->
               case listing
@@ -442,11 +450,11 @@ defmodule Flashi.Catalog do
                      description: revision.description
                    })
                    |> Repo.update() do
-                {:ok, _updated_listing} ->
+                {:ok, updated_listing} ->
                   case revision
                        |> change(%{status: :approved, moderation_result: moderation_payload})
                        |> Repo.update() do
-                    {:ok, updated_revision} -> updated_revision
+                    {:ok, updated_revision} -> {updated_listing, updated_revision}
                     {:error, revision_changeset} -> Repo.rollback(revision_changeset)
                   end
 
@@ -454,6 +462,19 @@ defmodule Flashi.Catalog do
                   Repo.rollback(listing_changeset)
               end
             end)
+            |> case do
+              {:ok, {updated_listing, updated_revision}} ->
+                _ =
+                  Notifications.notify_listing_revision_approved(
+                    updated_listing,
+                    updated_revision
+                  )
+
+                {:ok, updated_revision}
+
+              {:error, changeset} ->
+                {:error, changeset}
+            end
           end
       end
     end

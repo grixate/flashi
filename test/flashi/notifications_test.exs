@@ -71,6 +71,49 @@ defmodule Flashi.NotificationsTest do
     assert hd(Notifications.list_notifications(seller)).type == :listing_flagged
   end
 
+  test "listing revision outcomes create seller notifications" do
+    seller =
+      user_fixture(%{
+        email: "seller-revision-notify@example.com",
+        display_name: "Revision Seller"
+      })
+
+    category = category_fixture()
+    listing = listing_fixture(seller, category)
+
+    Notifications.mark_all_read(seller)
+
+    assert {:ok, approved_revision} =
+             Catalog.submit_listing_revision(
+               listing,
+               %{
+                 "title" => "Fujifilm X100V Black Edition",
+                 "description" => "Добавил запасной аккумулятор и защитный фильтр"
+               },
+               actor: seller
+             )
+
+    assert Catalog.get_listing_revision(approved_revision.id).status == :approved
+    assert hd(Notifications.list_notifications(seller)).type == :listing_revision_approved
+
+    Notifications.mark_all_read(seller)
+
+    refreshed_listing = Catalog.get_listing!(listing.id)
+
+    assert {:ok, rejected_revision} =
+             Catalog.submit_listing_revision(
+               refreshed_listing,
+               %{
+                 "title" => "Пистолет",
+                 "description" => "Коллекционный предмет"
+               },
+               actor: seller
+             )
+
+    assert Catalog.get_listing_revision(rejected_revision.id).status == :rejected
+    assert hd(Notifications.list_notifications(seller)).type == :listing_revision_rejected
+  end
+
   defp user_fixture(attrs) do
     unique = System.unique_integer([:positive])
 

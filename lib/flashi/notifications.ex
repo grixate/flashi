@@ -5,7 +5,7 @@ defmodule Flashi.Notifications do
 
   import Ecto.Query, warn: false
 
-  alias Flashi.Catalog.Listing
+  alias Flashi.Catalog.{Listing, ListingRevision}
   alias Flashi.Messaging.{Conversation, Message}
   alias Flashi.Notifications.Notification
   alias Flashi.Repo
@@ -130,6 +130,39 @@ defmodule Flashi.Notifications do
       body: "Объявление «#{listing.title}» снято с ленты. Его можно переопубликовать.",
       data: %{
         "listing_id" => listing.id,
+        "path" => "/listings/#{listing.id}/pending"
+      }
+    })
+  end
+
+  @spec notify_listing_revision_approved(Listing.t(), ListingRevision.t()) ::
+          {:ok, Notification.t()} | {:error, Ecto.Changeset.t()}
+  def notify_listing_revision_approved(%Listing{} = listing, %ListingRevision{} = revision) do
+    create_notification(%{
+      user_id: listing.user_id,
+      type: :listing_revision_approved,
+      title: "Изменения применены",
+      body: "Обновление для объявления «#{revision.title}» прошло модерацию и уже опубликовано.",
+      data: %{
+        "listing_id" => listing.id,
+        "listing_revision_id" => revision.id,
+        "path" => "/listings/#{listing.id}/pending"
+      }
+    })
+  end
+
+  @spec notify_listing_revision_rejected(Listing.t(), ListingRevision.t()) ::
+          {:ok, Notification.t()} | {:error, Ecto.Changeset.t()}
+  def notify_listing_revision_rejected(%Listing{} = listing, %ListingRevision{} = revision) do
+    create_notification(%{
+      user_id: listing.user_id,
+      type: :listing_revision_rejected,
+      title: "Изменения отклонены",
+      body:
+        "Обновление для объявления «#{revision.title}» отклонено модерацией. Исходная карточка остаётся активной.",
+      data: %{
+        "listing_id" => listing.id,
+        "listing_revision_id" => revision.id,
         "path" => "/listings/#{listing.id}/pending"
       }
     })

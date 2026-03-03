@@ -10,7 +10,15 @@ defmodule Flashi.Notifications.Notification do
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
 
-  @types [:new_interest, :new_message, :listing_approved, :listing_flagged, :listing_expired]
+  @types [
+    :new_interest,
+    :new_message,
+    :listing_approved,
+    :listing_flagged,
+    :listing_expired,
+    :listing_revision_approved,
+    :listing_revision_rejected
+  ]
 
   schema "notifications" do
     field :type, Ecto.Enum, values: @types
