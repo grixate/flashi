@@ -136,6 +136,33 @@ defmodule Flashi.NotificationsTest do
     assert Notifications.follower_count(seller) == 0
   end
 
+  test "saved search users receive a notification when a matching listing is approved" do
+    seller =
+      user_fixture(%{email: "seller-saved-search@example.com", display_name: "Search Seller"})
+
+    seeker = user_fixture(%{email: "seeker@example.com", display_name: "Search Seeker"})
+    category = category_fixture()
+
+    assert {:ok, _saved_search} =
+             Notifications.save_search(seeker, %{query: "iphone", city: "moscow"})
+
+    {:ok, listing} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "iPhone 15 Pro 256GB",
+        "description" => "Почти новый, без царапин",
+        "price" => "89000",
+        "price_type" => "fixed",
+        "condition" => "like_new",
+        "city" => "moscow"
+      })
+
+    assert Catalog.get_listing!(listing.id).status == :active
+
+    seeker_notifications = Notifications.list_notifications(seeker)
+    assert Enum.any?(seeker_notifications, &(&1.type == :saved_search_match))
+  end
+
   defp user_fixture(attrs) do
     unique = System.unique_integer([:positive])
 

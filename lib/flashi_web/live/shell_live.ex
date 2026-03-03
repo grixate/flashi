@@ -94,6 +94,7 @@ defmodule FlashiWeb.ShellLive do
        public_user_follower_count: 0,
        profile_listings: [],
        revision_form: nil,
+       saved_searches: [],
        search_query: "",
        subscribed_conversation_id: nil,
        identity_tiers: Accounts.identity_tiers(),
@@ -121,7 +122,12 @@ defmodule FlashiWeb.ShellLive do
         :search ->
           query = params["q"] || ""
           listings = Catalog.search_listings(query)
-          {%{search_query: query, listings: listings}, base_copy}
+
+          {%{
+             search_query: query,
+             listings: listings,
+             saved_searches: Notifications.list_saved_searches(socket.assigns.current_user)
+           }, base_copy}
 
         :create_listing ->
           changeset = Catalog.change_listing(%Listing{}, %{}, user: socket.assigns.current_user)
@@ -280,6 +286,26 @@ defmodule FlashiWeb.ShellLive do
 
       _ ->
         {:noreply, put_flash(socket, :error, "Профиль недоступен.")}
+    end
+  end
+
+  def handle_event("save_search", %{"query" => query}, socket) do
+    case socket.assigns.current_user do
+      nil ->
+        {:noreply, redirect(socket, to: ~p"/login")}
+
+      user ->
+        case Notifications.save_search(user, %{"query" => query, "city" => user.city}) do
+          {:ok, _saved_search} ->
+            {:noreply,
+             socket
+             |> assign(:saved_searches, Notifications.list_saved_searches(user))
+             |> put_flash(:info, "Поиск сохранён.")}
+
+          {:error, %Ecto.Changeset{}} ->
+            {:noreply,
+             put_flash(socket, :error, "Введите более конкретный запрос для сохранения.")}
+        end
     end
   end
 
@@ -644,7 +670,32 @@ defmodule FlashiWeb.ShellLive do
               />
               <button type="submit" class="sunrise-button px-4 py-3">Искать</button>
             </form>
+
+            <button
+              :if={@current_user && String.trim(@search_query) != ""}
+              type="button"
+              phx-click="save_search"
+              phx-value-query={@search_query}
+              class="mt-4 rounded-[20px] border border-border bg-surface px-4 py-3 text-sm font-medium text-primary"
+            >
+              Сохранить поиск
+            </button>
           </div>
+
+          <%= if @current_user && @saved_searches != [] do %>
+            <div class="rounded-[32px] border border-border bg-surface p-5">
+              <h2 class="text-sm font-semibold text-primary">Мои сохранённые поиски</h2>
+              <div class="mt-4 flex flex-wrap gap-2">
+                <.link
+                  :for={saved_search <- @saved_searches}
+                  navigate={~p"/search?q=#{saved_search.query}"}
+                  class="rounded-full border border-border bg-elevated px-3 py-2 text-xs text-secondary"
+                >
+                  <%= saved_search.query %>
+                </.link>
+              </div>
+            </div>
+          <% end %>
 
           <%= if @listings == [] do %>
             <div class="rounded-[32px] border border-border bg-surface p-5 text-sm text-secondary">

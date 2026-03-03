@@ -183,6 +183,23 @@ defmodule FlashiWeb.ShellLiveTest do
     assert render(view) =~ "Подписчики: 0"
   end
 
+  test "search page lets an authenticated user save a query", %{conn: conn} do
+    user =
+      user_fixture(%{email: "saved-search-live@example.com", display_name: "Saved Search User"})
+
+    conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(user)
+
+    {:ok, view, html} = live(conn, ~p"/search?q=iPhone")
+
+    assert html =~ "Сохранить поиск"
+
+    render_click(view, "save_search", %{"query" => "iPhone"})
+
+    rendered = render(view)
+    assert rendered =~ "Мои сохранённые поиски"
+    assert rendered =~ "iPhone"
+  end
+
   defp user_fixture(attrs \\ %{}) do
     unique = System.unique_integer([:positive])
 

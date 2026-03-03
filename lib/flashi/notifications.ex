@@ -7,7 +7,7 @@ defmodule Flashi.Notifications do
 
   alias Flashi.Catalog.{Listing, ListingRevision}
   alias Flashi.Messaging.{Conversation, Message}
-  alias Flashi.Notifications.{Follow, Notification}
+  alias Flashi.Notifications.{Follow, Notification, SavedSearch}
   alias Flashi.Repo
 
   @spec list_notifications(Flashi.Accounts.User.t() | nil) :: [Notification.t()]
@@ -95,6 +95,36 @@ defmodule Flashi.Notifications do
     Follow
     |> where([follow], follow.seller_id == ^seller.id)
     |> Repo.aggregate(:count, :id)
+  end
+
+  @spec list_saved_searches(Flashi.Accounts.User.t() | nil) :: [SavedSearch.t()]
+  def list_saved_searches(nil), do: []
+
+  def list_saved_searches(user) do
+    SavedSearch
+    |> where([saved_search], saved_search.user_id == ^user.id)
+    |> order_by([saved_search], desc: saved_search.inserted_at)
+    |> Repo.all()
+  end
+
+  @spec save_search(Flashi.Accounts.User.t(), map()) ::
+          {:ok, SavedSearch.t()} | {:error, Ecto.Changeset.t()}
+  def save_search(user, attrs) do
+    normalized_attrs = %{
+      user_id: user.id,
+      query: Map.get(attrs, "query") || Map.get(attrs, :query),
+      city: normalize_city(Map.get(attrs, "city") || Map.get(attrs, :city) || user.city)
+    }
+
+    case get_saved_search(user.id, normalized_attrs.query, normalized_attrs.city) do
+      %SavedSearch{} = saved_search ->
+        {:ok, saved_search}
+
+      nil ->
+        %SavedSearch{}
+        |> SavedSearch.changeset(normalized_attrs)
+        |> Repo.insert()
+    end
   end
 
   @spec notify_new_interest(Conversation.t()) ::
@@ -245,6 +275,37 @@ defmodule Flashi.Notifications do
     :ok
   end
 
+  @spec notify_saved_search_matches(Listing.t()) :: :ok
+  def notify_saved_search_matches(%Listing{} = listing) do
+    searchable_text = "#{listing.title} #{listing.description}" |> String.downcase()
+    listing_city = normalize_city(listing.city)
+
+    SavedSearch
+    |> where([saved_search], saved_search.city == ^listing_city)
+    |> Repo.all()
+    |> Enum.each(fn saved_search ->
+      if saved_search.user_id != listing.user_id and
+           String.contains?(searchable_text, String.downcase(saved_search.query)) do
+        _ =
+          create_notification(%{
+            user_id: saved_search.user_id,
+            actor_user_id: listing.user_id,
+            type: :saved_search_match,
+            title: "Совпадение в сохранённом поиске",
+            body:
+              "Появилось новое объявление «#{listing.title}» по запросу «#{saved_search.query}».",
+            data: %{
+              "listing_id" => listing.id,
+              "saved_search_id" => saved_search.id,
+              "path" => "/listings/#{listing.id}"
+            }
+          })
+      end
+    end)
+
+    :ok
+  end
+
   @spec subscribe_user(Flashi.Accounts.User.t() | nil) :: :ok
   def subscribe_user(nil), do: :ok
 
@@ -259,6 +320,24 @@ defmodule Flashi.Notifications do
     |> where([follow], follow.follower_id == ^follower_id and follow.seller_id == ^seller_id)
     |> Repo.one()
   end
+
+  defp get_saved_search(user_id, query, city) when is_binary(query) do
+    normalized_query = String.trim(query)
+
+    if normalized_query == "" do
+      nil
+    else
+      SavedSearch
+      |> where(
+        [saved_search],
+        saved_search.user_id == ^user_id and saved_search.query == ^normalized_query and
+          saved_search.city == ^city
+      )
+      |> Repo.one()
+    end
+  end
+
+  defp get_saved_search(_user_id, _query, _city), do: nil
 
   defp create_notification(attrs) do
     %Notification{}
@@ -286,5 +365,18 @@ defmodule Flashi.Notifications do
 
   defp notification_actor_name(actor) do
     actor.display_name || actor.email || "Пользователь"
+  end
+
+  defp normalize_city(nil), do: "moscow"
+
+  defp normalize_city(city) do
+    city
+    |> to_string()
+    |> String.trim()
+    |> String.downcase()
+    |> case do
+      "" -> "moscow"
+      normalized -> normalized
+    end
   end
 end

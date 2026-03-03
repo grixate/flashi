@@ -18,7 +18,8 @@ defmodule Flashi.Notifications.Notification do
     :listing_expired,
     :listing_revision_approved,
     :listing_revision_rejected,
-    :followed_seller_posted
+    :followed_seller_posted,
+    :saved_search_match
   ]
 
   schema "notifications" do
