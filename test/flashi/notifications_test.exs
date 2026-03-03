@@ -132,6 +132,12 @@ defmodule Flashi.NotificationsTest do
 
     assert hd(Notifications.list_notifications(buyer)).type == :deal_pending_confirmation
 
+    Notifications.mark_all_read(buyer)
+
+    assert {:ok, _reminded_deal} = Trust.send_buyer_reminder(deal, seller)
+
+    assert hd(Notifications.list_notifications(buyer)).type == :deal_reminder
+
     Notifications.mark_all_read(seller)
     Notifications.mark_all_read(buyer)
 
@@ -291,6 +297,30 @@ defmodule Flashi.NotificationsTest do
     refute Enum.any?(
              Notifications.list_notifications(muted_seller),
              &(&1.type == :deal_confirmed)
+           )
+
+    muted_buyer =
+      user_fixture(%{
+        email: "muted-reminder-buyer@example.com",
+        display_name: "Muted Reminder Buyer",
+        notification_preferences: notification_preferences_override("deal_updates", false)
+      })
+
+    reminder_listing = listing_fixture(seller, category)
+
+    assert {:ok, reminder_conversation} = Messaging.flash_interest(reminder_listing, muted_buyer)
+    assert {:ok, reminder_deal} = Trust.mark_listing_sold(reminder_conversation, seller)
+
+    refute Enum.any?(
+             Notifications.list_notifications(muted_buyer),
+             &(&1.type == :deal_pending_confirmation)
+           )
+
+    assert {:ok, _reminded_deal} = Trust.send_buyer_reminder(reminder_deal, seller)
+
+    refute Enum.any?(
+             Notifications.list_notifications(muted_buyer),
+             &(&1.type == :deal_reminder)
            )
   end
 

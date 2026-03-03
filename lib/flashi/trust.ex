@@ -14,6 +14,8 @@ defmodule Flashi.Trust do
   alias Flashi.Repo
   alias Flashi.Trust.Deal
 
+  @deal_reminder_cooldown_seconds 30 * 60
+
   @spec list_user_deals(User.t() | nil) :: [Deal.t()]
   def list_user_deals(nil), do: []
 
@@ -190,6 +192,34 @@ defmodule Flashi.Trust do
     end
   end
 
+  @spec send_buyer_reminder(Deal.t(), User.t()) ::
+          {:ok, Deal.t()} | {:error, :forbidden | :invalid_state | :cooldown}
+  def send_buyer_reminder(%Deal{} = deal, %User{} = seller) do
+    cond do
+      deal.seller_id != seller.id ->
+        {:error, :forbidden}
+
+      deal.status != :pending_buyer_confirmation ->
+        {:error, :invalid_state}
+
+      reminder_on_cooldown?(deal) ->
+        {:error, :cooldown}
+
+      true ->
+        now = DateTime.utc_now() |> DateTime.truncate(:microsecond)
+
+        case deal |> change(%{buyer_reminded_at: now}) |> Repo.update() do
+          {:ok, updated_deal} ->
+            refreshed_deal = get_deal!(updated_deal.id)
+            _ = Notifications.notify_deal_reminder(refreshed_deal)
+            {:ok, refreshed_deal}
+
+          {:error, %Ecto.Changeset{}} ->
+            {:error, :invalid_state}
+        end
+    end
+  end
+
   @spec rate_seller(Deal.t(), User.t(), map()) ::
           {:ok, Deal.t()} | {:error, Ecto.Changeset.t() | :forbidden | :invalid_state}
   def rate_seller(%Deal{} = deal, %User{} = buyer, attrs) do
@@ -248,6 +278,12 @@ defmodule Flashi.Trust do
     User
     |> where([user], user.id == ^user_id)
     |> Repo.update_all(inc: [deal_count: 1])
+  end
+
+  defp reminder_on_cooldown?(%Deal{buyer_reminded_at: nil}), do: false
+
+  defp reminder_on_cooldown?(%Deal{buyer_reminded_at: %DateTime{} = reminded_at}) do
+    DateTime.diff(DateTime.utc_now(), reminded_at, :second) < @deal_reminder_cooldown_seconds
   end
 
   defp refresh_seller_average_rating(seller_id) do

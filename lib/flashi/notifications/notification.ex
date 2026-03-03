@@ -19,6 +19,7 @@ defmodule Flashi.Notifications.Notification do
     :listing_revision_approved,
     :listing_revision_rejected,
     :deal_pending_confirmation,
+    :deal_reminder,
     :deal_confirmed,
     :deal_unverified,
     :followed_seller_posted,

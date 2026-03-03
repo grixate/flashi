@@ -426,6 +426,42 @@ defmodule FlashiWeb.ShellLiveTest do
     assert deal.status == :unverified
   end
 
+  test "chat thread lets seller send a reminder while waiting for buyer", %{conn: conn} do
+    seller =
+      user_fixture(%{email: "deal-reminder-seller@example.com", display_name: "Reminder Seller"})
+
+    buyer =
+      user_fixture(%{email: "deal-reminder-buyer@example.com", display_name: "Reminder Buyer"})
+
+    category = category_fixture()
+
+    {:ok, listing} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "Garmin Fenix 7",
+        "description" => "Часы с полным комплектом",
+        "price" => "33000",
+        "price_type" => "fixed",
+        "condition" => "like_new",
+        "city" => "moscow"
+      })
+
+    assert {:ok, conversation} = Messaging.flash_interest(Catalog.get_listing!(listing.id), buyer)
+
+    seller_conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(seller)
+
+    {:ok, seller_view, _html} = live(seller_conn, ~p"/chats/#{conversation.id}")
+
+    render_click(seller_view, "mark_listing_sold")
+    assert render(seller_view) =~ "Напомнить покупателю"
+
+    render_click(seller_view, "send_deal_reminder")
+
+    reminded_html = render(seller_view)
+    assert reminded_html =~ "Напоминание отправлено"
+    refute reminded_html =~ "Напомнить покупателю"
+  end
+
   test "buyer can rate the seller after confirming a deal", %{conn: conn} do
     seller = user_fixture(%{email: "deal-rated-seller@example.com", display_name: "Rated Seller"})
     buyer = user_fixture(%{email: "deal-rated-buyer@example.com", display_name: "Rated Buyer"})

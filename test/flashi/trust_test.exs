@@ -180,6 +180,32 @@ defmodule Flashi.TrustTest do
     assert review.listing.id == listing.id
   end
 
+  test "seller can remind a buyer once while a deal is pending" do
+    seller = user_fixture(%{email: "trust-reminder-seller@example.com"})
+    buyer = user_fixture(%{email: "trust-reminder-buyer@example.com"})
+    category = category_fixture()
+
+    {:ok, listing} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "Meta Quest 3",
+        "description" => "Шлем с ремнём и зарядкой",
+        "price" => "38000",
+        "price_type" => "fixed",
+        "condition" => "like_new",
+        "city" => "moscow"
+      })
+
+    listing = Catalog.get_listing!(listing.id)
+
+    assert {:ok, conversation} = Messaging.flash_interest(listing, buyer)
+    assert {:ok, deal} = Trust.mark_listing_sold(conversation, seller)
+    assert {:ok, reminded_deal} = Trust.send_buyer_reminder(deal, seller)
+    assert %DateTime{} = reminded_deal.buyer_reminded_at
+
+    assert {:error, :cooldown} = Trust.send_buyer_reminder(reminded_deal, seller)
+  end
+
   defp user_fixture(attrs) do
     unique = System.unique_integer([:positive])
 

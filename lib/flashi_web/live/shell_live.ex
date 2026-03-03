@@ -557,6 +557,37 @@ defmodule FlashiWeb.ShellLive do
     end
   end
 
+  def handle_event("send_deal_reminder", _params, socket) do
+    case socket.assigns do
+      %{current_user: nil} ->
+        {:noreply, redirect(socket, to: ~p"/login")}
+
+      %{current_user: user, conversation_deal: deal, conversation: conversation}
+      when not is_nil(user) and not is_nil(deal) and not is_nil(conversation) ->
+        case Trust.send_buyer_reminder(deal, user) do
+          {:ok, _deal} ->
+            {:noreply,
+             socket
+             |> refresh_chat_thread(conversation.id)
+             |> put_flash(:info, "Напоминание отправлено покупателю.")}
+
+          {:error, :forbidden} ->
+            {:noreply, put_flash(socket, :error, "Только продавец может отправить напоминание.")}
+
+          {:error, :invalid_state} ->
+            {:noreply,
+             put_flash(socket, :error, "Напоминание доступно только для ожидающих сделок.")}
+
+          {:error, :cooldown} ->
+            {:noreply,
+             put_flash(socket, :error, "Напоминание уже отправлено недавно. Подождите немного.")}
+        end
+
+      _ ->
+        {:noreply, put_flash(socket, :error, "Сделка недоступна.")}
+    end
+  end
+
   def handle_event("submit_deal_review", %{"deal_review" => attrs}, socket) do
     case socket.assigns do
       %{current_user: nil} ->
@@ -1374,6 +1405,9 @@ defmodule FlashiWeb.ShellLive do
               <p :if={deal_rating_copy(@conversation_deal)} class="mt-2 text-xs text-secondary">
                 <%= deal_rating_copy(@conversation_deal) %>
               </p>
+              <p :if={deal_reminder_copy(@conversation_deal)} class="mt-1 text-xs text-muted">
+                <%= deal_reminder_copy(@conversation_deal) %>
+              </p>
               <p
                 :if={@conversation && seller_reputation_copy(@conversation.seller)}
                 class="mt-1 text-xs text-muted"
@@ -1408,6 +1442,15 @@ defmodule FlashiWeb.ShellLive do
                 class="rounded-[20px] border border-border px-4 py-3 text-sm font-medium text-secondary"
               >
                 Закрыть без подтверждения
+              </button>
+
+              <button
+                :if={can_send_deal_reminder?(@conversation_deal, @current_user)}
+                type="button"
+                phx-click="send_deal_reminder"
+                class="rounded-[20px] border border-border px-4 py-3 text-sm font-medium text-secondary"
+              >
+                Напомнить покупателю
               </button>
             </div>
 
@@ -2433,6 +2476,11 @@ defmodule FlashiWeb.ShellLive do
 
   defp deal_rating_copy(_deal), do: nil
 
+  defp deal_reminder_copy(%{buyer_reminded_at: %DateTime{} = reminded_at}),
+    do: "Напоминание отправлено #{chat_timestamp(reminded_at)}"
+
+  defp deal_reminder_copy(_deal), do: nil
+
   defp deal_review_body(%{buyer_review: review}) when is_binary(review), do: review
   defp deal_review_body(_deal), do: "Без текстового комментария."
 
@@ -2456,6 +2504,28 @@ defmodule FlashiWeb.ShellLive do
        do: seller_id == current_user.id
 
   defp can_finalize_unverified_deal?(_deal, _current_user), do: false
+
+  defp can_send_deal_reminder?(
+         %{status: :pending_buyer_confirmation, seller_id: seller_id, buyer_reminded_at: nil},
+         current_user
+       )
+       when not is_nil(current_user),
+       do: seller_id == current_user.id
+
+  defp can_send_deal_reminder?(
+         %{
+           status: :pending_buyer_confirmation,
+           seller_id: seller_id,
+           buyer_reminded_at: reminded_at
+         },
+         current_user
+       )
+       when not is_nil(current_user) and not is_nil(reminded_at),
+       do:
+         seller_id == current_user.id and
+           DateTime.diff(DateTime.utc_now(), reminded_at, :second) >= 30 * 60
+
+  defp can_send_deal_reminder?(_deal, _current_user), do: false
 
   defp can_rate_seller?(%{status: status, buyer_id: buyer_id, buyer_rating: nil}, current_user)
        when not is_nil(current_user),
@@ -2553,7 +2623,13 @@ defmodule FlashiWeb.ShellLive do
       ]
 
   defp notification_matches_filter?(notification, "deals"),
-    do: notification.type in [:deal_pending_confirmation, :deal_confirmed, :deal_unverified]
+    do:
+      notification.type in [
+        :deal_pending_confirmation,
+        :deal_reminder,
+        :deal_confirmed,
+        :deal_unverified
+      ]
 
   defp notification_matches_filter?(notification, "discovery"),
     do: notification.type in [:followed_seller_posted, :saved_search_match]

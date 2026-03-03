@@ -15,6 +15,7 @@ defmodule Flashi.Trust.Deal do
   schema "deals" do
     field :status, Ecto.Enum, values: @statuses, default: :pending_buyer_confirmation
     field :seller_marked_sold_at, :utc_datetime_usec
+    field :buyer_reminded_at, :utc_datetime_usec
     field :buyer_confirmed_at, :utc_datetime_usec
     field :confirmed_at, :utc_datetime_usec
     field :buyer_rating, :integer
@@ -33,6 +34,7 @@ defmodule Flashi.Trust.Deal do
   @optional_fields [
     :status,
     :seller_marked_sold_at,
+    :buyer_reminded_at,
     :buyer_confirmed_at,
     :confirmed_at,
     :buyer_rating,
