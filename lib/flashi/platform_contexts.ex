@@ -13,7 +13,3 @@ end
 defmodule Flashi.Billing do
   @moduledoc "Payments, boosts, and monetization boundary."
 end
-
-defmodule Flashi.Moderation do
-  @moduledoc "Automated moderation, reports, and appeals boundary."
-end

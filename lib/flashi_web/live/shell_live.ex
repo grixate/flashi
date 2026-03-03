@@ -3,7 +3,7 @@ defmodule FlashiWeb.ShellLive do
 
   use FlashiWeb, :live_view
 
-  alias Flashi.{Accounts, Admin, Catalog, Messaging, Notifications, Trust}
+  alias Flashi.{Accounts, Admin, Catalog, Messaging, Moderation, Notifications, Trust}
   alias Flashi.Catalog.Listing
   alias Flashi.Messaging.Message
 
@@ -73,7 +73,9 @@ defmodule FlashiWeb.ShellLive do
     {:ok,
      assign(socket,
        admin_moderation_queue: [],
+       admin_appeals: [],
        admin_recent_users: [],
+       admin_reports: [],
        admin_stats: %{},
        categories: Catalog.category_options(),
        conditions: Catalog.condition_options(),
@@ -93,6 +95,7 @@ defmodule FlashiWeb.ShellLive do
        listings: [],
        listing: nil,
        latest_revision: nil,
+       appeal_form: nil,
        deal_review_form: empty_deal_review_form(),
        message_form: to_form(message_changeset, as: :message),
        messages: [],
@@ -106,6 +109,7 @@ defmodule FlashiWeb.ShellLive do
        profile_listings: [],
        profile_reviews: [],
        public_user_reviews: [],
+       report_form: nil,
        revision_form: nil,
        saved_searches: [],
        search_query: "",
@@ -130,9 +134,11 @@ defmodule FlashiWeb.ShellLive do
           dashboard = Admin.dashboard()
 
           {%{
+             admin_appeals: Moderation.open_appeals(),
              admin_stats: dashboard.stats,
              admin_moderation_queue: dashboard.moderation_queue,
-             admin_recent_users: dashboard.recent_users
+             admin_recent_users: dashboard.recent_users,
+             admin_reports: Moderation.open_reports()
            }, base_copy}
 
         :feed ->
@@ -173,7 +179,10 @@ defmodule FlashiWeb.ShellLive do
             |> maybe_track_listing_view(socket.assigns.current_user)
 
           {
-            %{listing: listing},
+            %{
+              listing: listing,
+              report_form: build_report_form(listing, socket.assigns.current_user)
+            },
             listing_page_copy(base_copy, listing)
           }
 
@@ -183,6 +192,7 @@ defmodule FlashiWeb.ShellLive do
 
           {
             %{
+              appeal_form: build_appeal_form(listing, socket.assigns.current_user),
               listing: listing,
               latest_revision: latest_revision,
               revision_form: build_revision_form(listing, socket.assigns.current_user)
@@ -353,6 +363,135 @@ defmodule FlashiWeb.ShellLive do
 
       {:error, %Ecto.Changeset{}} ->
         {:noreply, put_flash(socket, :error, "Не удалось обновить пользователя.")}
+    end
+  end
+
+  def handle_event("submit_report", %{"report" => attrs}, socket) do
+    case {socket.assigns.current_user, socket.assigns[:listing]} do
+      {nil, _} ->
+        {:noreply, redirect(socket, to: ~p"/login")}
+
+      {user, %Listing{} = listing} ->
+        case Moderation.submit_report(user, listing, attrs) do
+          {:ok, _report} ->
+            {:noreply,
+             socket
+             |> assign(:report_form, build_report_form(listing, user))
+             |> put_flash(:info, "Жалоба отправлена в очередь модерации.")}
+
+          {:error, :cannot_report_own_listing} ->
+            {:noreply, put_flash(socket, :error, "Нельзя жаловаться на своё объявление.")}
+
+          {:error, %Ecto.Changeset{} = changeset} ->
+            {:noreply, assign(socket, :report_form, to_form(changeset, as: :report))}
+        end
+
+      _ ->
+        {:noreply, put_flash(socket, :error, "Объявление недоступно.")}
+    end
+  end
+
+  def handle_event("submit_appeal", %{"appeal" => attrs}, socket) do
+    case {socket.assigns.current_user, socket.assigns[:listing]} do
+      {nil, _} ->
+        {:noreply, redirect(socket, to: ~p"/login")}
+
+      {user, %Listing{} = listing} ->
+        case Moderation.submit_appeal(user, listing, attrs) do
+          {:ok, _appeal} ->
+            {:noreply,
+             socket
+             |> assign(:appeal_form, build_appeal_form(listing, user))
+             |> put_flash(:info, "Апелляция отправлена на ручную проверку.")}
+
+          {:error, :not_listing_owner} ->
+            {:noreply, put_flash(socket, :error, "Апелляцию может подать только владелец лота.")}
+
+          {:error, :listing_not_appealable} ->
+            {:noreply, put_flash(socket, :error, "Для этого статуса апелляция недоступна.")}
+
+          {:error, %Ecto.Changeset{} = changeset} ->
+            {:noreply, assign(socket, :appeal_form, to_form(changeset, as: :appeal))}
+        end
+
+      _ ->
+        {:noreply, put_flash(socket, :error, "Объявление недоступно.")}
+    end
+  end
+
+  def handle_event("admin_resolve_report", %{"report_id" => report_id}, socket) do
+    case Moderation.resolve_report(report_id, socket.assigns.current_user) do
+      {:ok, _report} ->
+        {:noreply,
+         socket
+         |> refresh_admin_dashboard()
+         |> put_flash(:info, "Жалоба закрыта.")}
+
+      {:error, :not_found} ->
+        {:noreply, put_flash(socket, :error, "Жалоба не найдена.")}
+
+      {:error, :forbidden} ->
+        {:noreply, put_flash(socket, :error, "Действие доступно только администратору.")}
+
+      {:error, %Ecto.Changeset{}} ->
+        {:noreply, put_flash(socket, :error, "Не удалось закрыть жалобу.")}
+    end
+  end
+
+  def handle_event("admin_dismiss_report", %{"report_id" => report_id}, socket) do
+    case Moderation.dismiss_report(report_id, socket.assigns.current_user) do
+      {:ok, _report} ->
+        {:noreply,
+         socket
+         |> refresh_admin_dashboard()
+         |> put_flash(:info, "Жалоба отклонена.")}
+
+      {:error, :not_found} ->
+        {:noreply, put_flash(socket, :error, "Жалоба не найдена.")}
+
+      {:error, :forbidden} ->
+        {:noreply, put_flash(socket, :error, "Действие доступно только администратору.")}
+
+      {:error, %Ecto.Changeset{}} ->
+        {:noreply, put_flash(socket, :error, "Не удалось обновить жалобу.")}
+    end
+  end
+
+  def handle_event("admin_approve_appeal", %{"appeal_id" => appeal_id}, socket) do
+    case Moderation.approve_appeal(appeal_id, socket.assigns.current_user) do
+      {:ok, _appeal} ->
+        {:noreply,
+         socket
+         |> refresh_admin_dashboard()
+         |> put_flash(:info, "Апелляция одобрена, объявление восстановлено.")}
+
+      {:error, :not_found} ->
+        {:noreply, put_flash(socket, :error, "Апелляция не найдена.")}
+
+      {:error, :forbidden} ->
+        {:noreply, put_flash(socket, :error, "Действие доступно только администратору.")}
+
+      {:error, %Ecto.Changeset{}} ->
+        {:noreply, put_flash(socket, :error, "Не удалось обработать апелляцию.")}
+    end
+  end
+
+  def handle_event("admin_reject_appeal", %{"appeal_id" => appeal_id}, socket) do
+    case Moderation.reject_appeal(appeal_id, socket.assigns.current_user) do
+      {:ok, _appeal} ->
+        {:noreply,
+         socket
+         |> refresh_admin_dashboard()
+         |> put_flash(:info, "Апелляция отклонена.")}
+
+      {:error, :not_found} ->
+        {:noreply, put_flash(socket, :error, "Апелляция не найдена.")}
+
+      {:error, :forbidden} ->
+        {:noreply, put_flash(socket, :error, "Действие доступно только администратору.")}
+
+      {:error, %Ecto.Changeset{}} ->
+        {:noreply, put_flash(socket, :error, "Не удалось обработать апелляцию.")}
     end
   end
 
@@ -1440,6 +1579,41 @@ defmodule FlashiWeb.ShellLive do
               </button>
             </div>
 
+            <div
+              :if={@report_form && !owner_listing?(@current_user, @listing)}
+              id="listing-report"
+              class="mt-5 rounded-[24px] border border-border bg-elevated p-4"
+            >
+              <div class="flex items-center justify-between gap-3">
+                <div>
+                  <p class="text-xs uppercase tracking-[0.18em] text-muted">Безопасность</p>
+                  <h3 class="mt-2 text-sm font-semibold text-primary">Пожаловаться на лот</h3>
+                </div>
+                <span class="text-xs text-secondary">Ручная проверка</span>
+              </div>
+
+              <.form for={@report_form} phx-submit="submit_report" class="mt-4 space-y-3">
+                <.input
+                  field={@report_form[:reason]}
+                  type="select"
+                  label="Причина"
+                  options={report_reason_options()}
+                />
+                <.input
+                  field={@report_form[:details]}
+                  type="textarea"
+                  label="Комментарий"
+                  placeholder="Коротко опишите, что не так"
+                />
+                <button
+                  type="submit"
+                  class="w-full rounded-[20px] border border-border px-4 py-3 text-sm font-medium text-secondary"
+                >
+                  Отправить жалобу
+                </button>
+              </.form>
+            </div>
+
             <.share_actions
               :if={shareable_listing?(@listing)}
               listing={@listing}
@@ -1611,6 +1785,34 @@ defmodule FlashiWeb.ShellLive do
                 </button>
               </.form>
             </div>
+
+            <div
+              :if={@appeal_form && @listing.status in [:flagged, :removed]}
+              id="pending-appeal"
+              class="rounded-[32px] border border-border bg-surface p-6"
+            >
+              <div class="flex items-center justify-between gap-3">
+                <div>
+                  <h3 class="text-lg font-semibold text-primary">Апелляция</h3>
+                  <p class="mt-2 text-sm leading-6 text-secondary">
+                    Если автопроверка ошиблась, опишите контекст для ручного ревью.
+                  </p>
+                </div>
+                <span class="text-xs text-secondary">Stage 6</span>
+              </div>
+
+              <.form for={@appeal_form} phx-submit="submit_appeal" class="mt-4 space-y-3">
+                <.input
+                  field={@appeal_form[:reason]}
+                  type="textarea"
+                  label="Почему объявление нужно вернуть"
+                  placeholder="Например, это обычный товар, а текст был неправильно интерпретирован"
+                />
+                <button type="submit" class="sunrise-button w-full px-4 py-3">
+                  Отправить апелляцию
+                </button>
+              </.form>
+            </div>
           <% end %>
         </section>
 
@@ -1690,6 +1892,42 @@ defmodule FlashiWeb.ShellLive do
             <% else %>
               <div class="mt-4 space-y-3">
                 <.admin_listing_row :for={listing <- @admin_moderation_queue} listing={listing} />
+              </div>
+            <% end %>
+          </div>
+
+          <div id="admin-reports" class="rounded-[32px] border border-border bg-surface p-5">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <p class="text-xs uppercase tracking-[0.22em] text-muted">Жалобы</p>
+                <h2 class="mt-2 text-lg font-semibold text-primary">Открытые репорты</h2>
+              </div>
+              <span class="text-xs text-muted"><%= length(@admin_reports) %></span>
+            </div>
+
+            <%= if @admin_reports == [] do %>
+              <p class="mt-4 text-sm text-secondary">Новых жалоб нет.</p>
+            <% else %>
+              <div class="mt-4 space-y-3">
+                <.admin_report_row :for={report <- @admin_reports} report={report} />
+              </div>
+            <% end %>
+          </div>
+
+          <div id="admin-appeals" class="rounded-[32px] border border-border bg-surface p-5">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <p class="text-xs uppercase tracking-[0.22em] text-muted">Апелляции</p>
+                <h2 class="mt-2 text-lg font-semibold text-primary">Открытые обращения</h2>
+              </div>
+              <span class="text-xs text-muted"><%= length(@admin_appeals) %></span>
+            </div>
+
+            <%= if @admin_appeals == [] do %>
+              <p class="mt-4 text-sm text-secondary">Открытых апелляций нет.</p>
+            <% else %>
+              <div class="mt-4 space-y-3">
+                <.admin_appeal_row :for={appeal <- @admin_appeals} appeal={appeal} />
               </div>
             <% end %>
           </div>
@@ -2921,6 +3159,104 @@ defmodule FlashiWeb.ShellLive do
     """
   end
 
+  attr :report, :any, required: true
+
+  defp admin_report_row(assigns) do
+    ~H"""
+    <div class="rounded-[24px] border border-border bg-elevated p-4">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <p class="truncate text-sm font-semibold text-primary"><%= @report.listing.title %></p>
+            <span class="rounded-full border border-border bg-surface px-2 py-1 text-[11px] font-semibold text-secondary">
+              <%= report_reason_label(@report.reason) %>
+            </span>
+          </div>
+          <p class="mt-1 text-xs text-secondary">
+            От: <%= @report.reporter.display_name || @report.reporter.email || "Пользователь" %>
+          </p>
+          <p class="mt-2 text-sm leading-6 text-secondary">
+            <%= @report.details || "Комментарий не добавлен." %>
+          </p>
+        </div>
+        <.link
+          navigate={~p"/listings/#{@report.listing_id}/pending"}
+          class="rounded-full border border-border px-3 py-2 text-xs text-secondary"
+        >
+          Лот
+        </.link>
+      </div>
+
+      <div class="mt-4 flex flex-wrap gap-2">
+        <button
+          type="button"
+          phx-click="admin_resolve_report"
+          phx-value-report_id={@report.id}
+          class="rounded-full border border-border bg-surface px-4 py-3 text-xs font-medium text-secondary"
+        >
+          Закрыть
+        </button>
+        <button
+          type="button"
+          phx-click="admin_dismiss_report"
+          phx-value-report_id={@report.id}
+          class="rounded-full border border-border bg-surface px-4 py-3 text-xs font-medium text-secondary"
+        >
+          Отклонить
+        </button>
+      </div>
+    </div>
+    """
+  end
+
+  attr :appeal, :any, required: true
+
+  defp admin_appeal_row(assigns) do
+    ~H"""
+    <div class="rounded-[24px] border border-border bg-elevated p-4">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <p class="truncate text-sm font-semibold text-primary"><%= @appeal.listing.title %></p>
+            <span class={deal_badge_classes(@appeal.listing.status)}>
+              <%= listing_status_copy(@appeal.listing.status) %>
+            </span>
+          </div>
+          <p class="mt-1 text-xs text-secondary">
+            От: <%= @appeal.user.display_name || @appeal.user.email || "Пользователь" %>
+          </p>
+          <p class="mt-2 text-sm leading-6 text-secondary"><%= @appeal.reason %></p>
+        </div>
+        <.link
+          navigate={~p"/listings/#{@appeal.listing_id}/pending"}
+          class="rounded-full border border-border px-3 py-2 text-xs text-secondary"
+        >
+          Лот
+        </.link>
+      </div>
+
+      <div class="mt-4 flex flex-wrap gap-2">
+        <button
+          type="button"
+          phx-click="admin_approve_appeal"
+          phx-value-appeal_id={@appeal.id}
+          class="sunrise-button px-4 py-3 text-xs"
+        >
+          Вернуть
+        </button>
+        <button
+          type="button"
+          phx-click="admin_reject_appeal"
+          phx-value-appeal_id={@appeal.id}
+          class="rounded-full border border-border bg-surface px-4 py-3 text-xs font-medium text-secondary"
+        >
+          Отклонить
+        </button>
+      </div>
+    </div>
+    """
+  end
+
   attr :user, :any, required: true
   attr :current_user, :any, required: true
 
@@ -3303,11 +3639,36 @@ defmodule FlashiWeb.ShellLive do
     end
   end
 
+  defp build_report_form(nil, _current_user), do: nil
+
+  defp build_report_form(%Listing{} = listing, current_user) do
+    if current_user && !owner_listing?(current_user, listing) do
+      %Moderation.Report{}
+      |> Moderation.change_report(%{})
+      |> to_form(as: :report)
+    else
+      nil
+    end
+  end
+
+  defp build_appeal_form(nil, _current_user), do: nil
+
+  defp build_appeal_form(%Listing{} = listing, current_user) do
+    if owner_listing?(current_user, listing) and listing.status in [:flagged, :removed] do
+      %Moderation.Appeal{}
+      |> Moderation.change_appeal(%{})
+      |> to_form(as: :appeal)
+    else
+      nil
+    end
+  end
+
   defp refresh_pending_listing(socket, listing_id) do
     listing = Catalog.get_listing(listing_id)
 
     socket
     |> assign(:listing, listing)
+    |> assign(:appeal_form, build_appeal_form(listing, socket.assigns.current_user))
     |> assign(:latest_revision, Catalog.get_latest_listing_revision(listing))
     |> assign(:revision_form, build_revision_form(listing, socket.assigns.current_user))
   end
@@ -3332,9 +3693,11 @@ defmodule FlashiWeb.ShellLive do
     dashboard = Admin.dashboard()
 
     assign(socket,
+      admin_appeals: Moderation.open_appeals(),
       admin_stats: dashboard.stats,
       admin_moderation_queue: dashboard.moderation_queue,
-      admin_recent_users: dashboard.recent_users
+      admin_recent_users: dashboard.recent_users,
+      admin_reports: Moderation.open_reports()
     )
   end
 
@@ -4008,6 +4371,28 @@ defmodule FlashiWeb.ShellLive do
   defp deal_rating_options do
     Enum.map(5..1//-1, &{"#{&1} ★", &1})
   end
+
+  defp report_reason_options do
+    [
+      {"Спам", :spam},
+      {"Мошенничество", :scam},
+      {"Запрещённый товар", :prohibited},
+      {"Оскорбительный контент", :offensive},
+      {"Другое", :other}
+    ]
+  end
+
+  defp report_reason_label(:spam), do: "Спам"
+  defp report_reason_label(:scam), do: "Мошенничество"
+  defp report_reason_label(:prohibited), do: "Запрещённый товар"
+  defp report_reason_label(:offensive), do: "Оскорбительный контент"
+  defp report_reason_label(:other), do: "Другое"
+  defp report_reason_label("spam"), do: "Спам"
+  defp report_reason_label("scam"), do: "Мошенничество"
+  defp report_reason_label("prohibited"), do: "Запрещённый товар"
+  defp report_reason_label("offensive"), do: "Оскорбительный контент"
+  defp report_reason_label("other"), do: "Другое"
+  defp report_reason_label(_reason), do: "Жалоба"
 
   defp notification_action_copy(%{type: :deal_pending_confirmation}, _current_user),
     do: "Подтвердите сделку в чате."

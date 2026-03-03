@@ -8,6 +8,7 @@ defmodule FlashiWeb.ShellLiveTest do
   alias Flashi.Catalog
   alias Flashi.Catalog.Category
   alias Flashi.Messaging
+  alias Flashi.Moderation
   alias Flashi.Notifications
   alias Flashi.Repo
   alias Flashi.Trust
@@ -72,6 +73,10 @@ defmodule FlashiWeb.ShellLiveTest do
       user_fixture(%{email: "admin-live@example.com", display_name: "Admin Live", role: :admin})
 
     seller = user_fixture(%{email: "admin-seller@example.com", display_name: "Admin Seller"})
+
+    reporter =
+      user_fixture(%{email: "admin-reporter@example.com", display_name: "Admin Reporter"})
+
     category = category_fixture()
 
     pending_listing =
@@ -80,6 +85,23 @@ defmodule FlashiWeb.ShellLiveTest do
         status: :pending_moderation
       })
 
+    flagged_listing =
+      pending_listing_fixture(seller, category, %{
+        title: "Flagged Appeal Item",
+        status: :flagged
+      })
+
+    assert {:ok, _report} =
+             Moderation.submit_report(reporter, pending_listing, %{
+               "reason" => "spam",
+               "details" => "Похоже на сомнительный лот"
+             })
+
+    assert {:ok, _appeal} =
+             Moderation.submit_appeal(seller, flagged_listing, %{
+               "reason" => "Это безопасное объявление, прошу вернуть его в ленту."
+             })
+
     conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(admin)
 
     {:ok, view, html} = live(conn, ~p"/admin")
@@ -87,12 +109,68 @@ defmodule FlashiWeb.ShellLiveTest do
     assert html =~ "Ручная модерация"
     assert html =~ "Admin Queue Item"
     assert html =~ "Последние аккаунты"
+    assert html =~ "Открытые репорты"
+    assert html =~ "Открытые обращения"
 
     render_click(view, "admin_approve_listing", %{"listing_id" => pending_listing.id})
     assert Catalog.get_listing!(pending_listing.id).status == :active
 
+    [report] = Moderation.open_reports()
+    render_click(view, "admin_resolve_report", %{"report_id" => report.id})
+    assert Moderation.open_reports() == []
+
+    [appeal] = Moderation.open_appeals()
+    render_click(view, "admin_approve_appeal", %{"appeal_id" => appeal.id})
+    assert Catalog.get_listing!(flagged_listing.id).status == :active
+
     render_click(view, "admin_ban_user", %{"user_id" => seller.id})
     assert Accounts.get_user(seller.id).banned
+  end
+
+  test "user can report a listing and seller can submit an appeal", %{conn: conn} do
+    seller = user_fixture(%{email: "report-seller@example.com", display_name: "Report Seller"})
+    buyer = user_fixture(%{email: "report-buyer@example.com", display_name: "Report Buyer"})
+    category = category_fixture()
+
+    active_listing =
+      pending_listing_fixture(seller, category, %{
+        title: "Reported Listing",
+        status: :active
+      })
+
+    flagged_listing =
+      pending_listing_fixture(seller, category, %{
+        title: "Appealed Listing",
+        status: :flagged
+      })
+
+    buyer_conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(buyer)
+    seller_conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(seller)
+
+    {:ok, report_view, report_html} = live(buyer_conn, ~p"/listings/#{active_listing.id}")
+    assert report_html =~ "Пожаловаться на лот"
+
+    render_submit(report_view, "submit_report", %{
+      "report" => %{
+        "reason" => "spam",
+        "details" => "Похоже на спам"
+      }
+    })
+
+    assert length(Moderation.open_reports()) == 1
+
+    {:ok, appeal_view, appeal_html} =
+      live(seller_conn, ~p"/listings/#{flagged_listing.id}/pending")
+
+    assert appeal_html =~ "Апелляция"
+
+    render_submit(appeal_view, "submit_appeal", %{
+      "appeal" => %{
+        "reason" => "Это обычная карточка товара, её нужно вернуть в ленту."
+      }
+    })
+
+    assert length(Moderation.open_appeals()) == 1
   end
 
   test "buyer can open a chat from an active listing", %{conn: conn} do
