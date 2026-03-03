@@ -619,6 +619,74 @@ defmodule FlashiWeb.ShellLiveTest do
     assert pending_index < confirmed_index
   end
 
+  test "chats list prioritizes threads that need user action", %{conn: conn} do
+    seller =
+      user_fixture(%{
+        email: "chat-priority-seller@example.com",
+        display_name: "Chat Priority Seller"
+      })
+
+    buyer =
+      user_fixture(%{
+        email: "chat-priority-buyer@example.com",
+        display_name: "Chat Priority Buyer"
+      })
+
+    category = category_fixture()
+
+    {:ok, pending_listing} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "Pending Chat Item",
+        "description" => "Требует подтверждения",
+        "price" => "17000",
+        "price_type" => "fixed",
+        "condition" => "like_new",
+        "city" => "moscow"
+      })
+
+    assert {:ok, pending_conversation} =
+             Messaging.flash_interest(Catalog.get_listing!(pending_listing.id), buyer)
+
+    seller_conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(seller)
+    buyer_conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(buyer)
+
+    {:ok, pending_seller_view, _html} = live(seller_conn, ~p"/chats/#{pending_conversation.id}")
+    render_click(pending_seller_view, "mark_listing_sold")
+
+    {:ok, confirmed_listing} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "Confirmed Chat Item",
+        "description" => "Уже подтверждена",
+        "price" => "26000",
+        "price_type" => "fixed",
+        "condition" => "like_new",
+        "city" => "moscow"
+      })
+
+    assert {:ok, confirmed_conversation} =
+             Messaging.flash_interest(Catalog.get_listing!(confirmed_listing.id), buyer)
+
+    {:ok, confirmed_seller_view, _html} =
+      live(seller_conn, ~p"/chats/#{confirmed_conversation.id}")
+
+    render_click(confirmed_seller_view, "mark_listing_sold")
+
+    {:ok, confirmed_buyer_view, _html} = live(buyer_conn, ~p"/chats/#{confirmed_conversation.id}")
+    render_click(confirmed_buyer_view, "confirm_deal")
+
+    {:ok, _chats_view, chats_html} = live(buyer_conn, ~p"/chats")
+
+    assert chats_html =~ "Нужен ваш шаг: 2"
+    assert chats_html =~ "Сначала показаны чаты, где нужно завершить текущий шаг по сделке."
+
+    {pending_index, _} = :binary.match(chats_html, "Pending Chat Item")
+    {confirmed_index, _} = :binary.match(chats_html, "Confirmed Chat Item")
+
+    assert pending_index < confirmed_index
+  end
+
   test "buyer can rate the seller after confirming a deal", %{conn: conn} do
     seller = user_fixture(%{email: "deal-rated-seller@example.com", display_name: "Rated Seller"})
     buyer = user_fixture(%{email: "deal-rated-buyer@example.com", display_name: "Rated Buyer"})

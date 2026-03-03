@@ -1341,6 +1341,17 @@ defmodule FlashiWeb.ShellLive do
               Пока нет диалогов. Откройте активное объявление и нажмите «Заинтересован».
             </div>
           <% else %>
+            <div
+              :if={chat_action_required_summary_copy(@chat_rows, @current_user)}
+              class="rounded-[28px] border border-border bg-surface p-4"
+            >
+              <p class="text-xs font-semibold uppercase tracking-[0.22em] text-muted">
+                <%= chat_action_required_summary_copy(@chat_rows, @current_user) %>
+              </p>
+              <p class="mt-2 text-sm text-secondary">
+                Сначала показаны чаты, где нужно завершить текущий шаг по сделке.
+              </p>
+            </div>
             <div class="space-y-3">
               <.chat_summary :for={row <- @chat_rows} row={row} />
             </div>
@@ -2326,9 +2337,11 @@ defmodule FlashiWeb.ShellLive do
       |> Enum.map(& &1.id)
       |> Trust.deals_by_conversation_ids()
 
-    Enum.map(conversations, fn conversation ->
+    conversations
+    |> Enum.map(fn conversation ->
       counterpart = Messaging.counterpart(conversation, user)
       deal = Map.get(deals_by_conversation_id, conversation.id)
+      row_timestamp = conversation.last_message_at || conversation.inserted_at
 
       %{
         id: conversation.id,
@@ -2337,13 +2350,15 @@ defmodule FlashiWeb.ShellLive do
         listing_status: listing_status_copy(conversation.listing.status),
         preview:
           conversation.last_message_preview || "Покупатель отметил интерес. Диалог открыт.",
-        timestamp: chat_timestamp(conversation.last_message_at || conversation.inserted_at),
+        timestamp: chat_timestamp(row_timestamp),
+        sort_timestamp_value: chat_row_sort_timestamp_value(row_timestamp),
         unread_count: Messaging.unread_count(conversation, user),
         deal: deal,
         deal_meta_copy: chat_row_deal_meta_copy(deal, user),
         deal_status_label: deal_status_for_user_copy(deal, user)
       }
     end)
+    |> prioritize_chat_rows(user)
   end
 
   defp load_chat_thread_assigns(socket, conversation_id) do
@@ -2707,6 +2722,38 @@ defmodule FlashiWeb.ShellLive do
     do: DateTime.to_unix(inserted_at, :microsecond)
 
   defp deal_sort_timestamp_value(_deal), do: 0
+
+  defp prioritize_chat_rows(rows, current_user) when is_list(rows) and not is_nil(current_user) do
+    Enum.sort_by(rows, fn row ->
+      {chat_row_priority(row, current_user), -Map.get(row, :sort_timestamp_value, 0)}
+    end)
+  end
+
+  defp prioritize_chat_rows(rows, _current_user), do: rows
+
+  defp chat_action_required_summary_copy(rows, current_user) do
+    case chat_action_required_count(rows, current_user) do
+      0 -> nil
+      count -> "Нужен ваш шаг: #{count}"
+    end
+  end
+
+  defp chat_action_required_count(rows, current_user)
+       when is_list(rows) and not is_nil(current_user) do
+    Enum.count(rows, &(chat_row_priority(&1, current_user) < 3))
+  end
+
+  defp chat_action_required_count(_rows, _current_user), do: 0
+
+  defp chat_row_priority(%{deal: deal}, current_user) when not is_nil(deal),
+    do: deal_priority_for_user(deal, current_user)
+
+  defp chat_row_priority(_row, _current_user), do: 4
+
+  defp chat_row_sort_timestamp_value(%DateTime{} = timestamp),
+    do: DateTime.to_unix(timestamp, :microsecond)
+
+  defp chat_row_sort_timestamp_value(_timestamp), do: 0
 
   defp deal_review_body(%{buyer_review: review}) when is_binary(review), do: review
   defp deal_review_body(_deal), do: "Без текстового комментария."
