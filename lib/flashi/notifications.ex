@@ -6,6 +6,8 @@ defmodule Flashi.Notifications do
   import Ecto.Query, warn: false
 
   alias Flashi.Accounts
+  alias Flashi.Billing.Payment
+  alias Flashi.Catalog
   alias Flashi.Catalog.{Listing, ListingRevision}
   alias Flashi.Messaging.{Conversation, Message}
   alias Flashi.Notifications.{Follow, Notification, SavedSearch}
@@ -270,6 +272,40 @@ defmodule Flashi.Notifications do
       data: %{
         "listing_id" => listing.id,
         "listing_revision_id" => revision.id,
+        "path" => "/listings/#{listing.id}/pending"
+      }
+    })
+  end
+
+  @spec notify_boost_activated(Listing.t(), Payment.t()) ::
+          {:ok, Notification.t() | :disabled} | {:error, Ecto.Changeset.t()}
+  def notify_boost_activated(%Listing{} = listing, %Payment{} = payment) do
+    create_notification_if_enabled(listing.user_id, "listing_updates", %{
+      user_id: listing.user_id,
+      type: :boost_activated,
+      title: "Продвижение включено",
+      body:
+        "YooKassa подтвердила оплату #{payment.amount |> Catalog.format_price(:fixed)}. Карточка «#{listing.title}» поднята в ленте.",
+      data: %{
+        "listing_id" => listing.id,
+        "payment_id" => payment.id,
+        "path" => "/listings/#{listing.id}/pending"
+      }
+    })
+  end
+
+  @spec notify_boost_payment_failed(Listing.t(), Payment.t()) ::
+          {:ok, Notification.t() | :disabled} | {:error, Ecto.Changeset.t()}
+  def notify_boost_payment_failed(%Listing{} = listing, %Payment{} = payment) do
+    create_notification_if_enabled(listing.user_id, "listing_updates", %{
+      user_id: listing.user_id,
+      type: :boost_payment_failed,
+      title: "Продвижение не включено",
+      body:
+        "YooKassa не подтвердила оплату #{payment.amount |> Catalog.format_price(:fixed)} для объявления «#{listing.title}». Попробуйте снова.",
+      data: %{
+        "listing_id" => listing.id,
+        "payment_id" => payment.id,
         "path" => "/listings/#{listing.id}/pending"
       }
     })

@@ -1,13 +1,15 @@
 # Flashi
 
-Stage 0 foundation for the Flashi MVP is now bootstrapped as a Phoenix LiveView app with:
+Flashi is now a staged Phoenix LiveView MVP with:
 
 - Phoenix LiveView + Tailwind/esbuild asset pipeline
 - PostgreSQL + Ecto
 - Oban job processing
 - Meilisearch, MinIO, and Caddy local containers via Docker Compose
-- Foundational schemas for users, auth tokens, categories, listings, and analytics events
-- Placeholder route surface for the planned MVP pages and integrations
+- Auth flows for email magic links and dev admin access
+- Listing lifecycle, revisions, sharing, and boost payments
+- Real-time chats, notifications, follows, saved searches, and trust flows
+- Admin moderation, reports, appeals, and audit tooling
 
 ## Local development
 
@@ -23,8 +25,10 @@ Stage 0 foundation for the Flashi MVP is now bootstrapped as a Phoenix LiveView 
 
 ## Current implementation scope
 
-- The route and channel skeletons are in place for the planned MVP surface area.
-- Authentication providers, listing workflows, chat persistence, payments, and moderation are scaffolded but not fully implemented yet.
+- The main MVP web surface is implemented in LiveView and currently covers feed, search, listings, chats, profiles, settings, notifications, trust flows, admin moderation, and boost payments.
+- Moderation is heuristic-driven today. The Bumblebee/Ortex ML layer from the longer roadmap is not implemented yet.
+- Search infrastructure containers are present, but the production search adapter layer is still intentionally thin and the app remains usable without a separate search service.
 - `/up` returns a JSON health response for local checks and container orchestration.
+- The first operational runbook is in [docs/production_runbook.md](./docs/production_runbook.md).
 
 Ready to run in production? Please [check our deployment guides](https://hexdocs.pm/phoenix/deployment.html).

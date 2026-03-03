@@ -41,6 +41,7 @@ defmodule Flashi.Catalog.Listing do
     field :share_count, :integer, default: 0
     field :repost_count, :integer, default: 0
     field :open_report_count, :integer, virtual: true, default: 0
+    field :open_appeal_count, :integer, virtual: true, default: 0
     field :approved_at, :utc_datetime_usec
     field :expires_at, :utc_datetime_usec
 

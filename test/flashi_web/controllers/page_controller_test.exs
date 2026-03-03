@@ -8,5 +8,6 @@ defmodule FlashiWeb.PageControllerTest do
 
     assert html =~ "Категории"
     assert html =~ "Здесь пока пусто"
+    assert html =~ "network-status-banner"
   end
 end

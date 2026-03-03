@@ -3,7 +3,7 @@ defmodule FlashiWeb.ShellLive do
 
   use FlashiWeb, :live_view
 
-  alias Flashi.{Accounts, Admin, Catalog, Messaging, Moderation, Notifications, Trust}
+  alias Flashi.{Accounts, Admin, Billing, Catalog, Messaging, Moderation, Notifications, Trust}
   alias Flashi.Catalog.Listing
   alias Flashi.Messaging.Message
 
@@ -81,6 +81,7 @@ defmodule FlashiWeb.ShellLive do
        admin_recent_users: [],
        admin_reports: [],
        admin_stats: %{},
+       boost_options: Billing.boost_options(),
        categories: Catalog.category_options(),
        conditions: Catalog.condition_options(),
        deal_rating_options: deal_rating_options(),
@@ -101,6 +102,7 @@ defmodule FlashiWeb.ShellLive do
        latest_revision: nil,
        appeal_form: nil,
        deal_review_form: empty_deal_review_form(),
+       listing_payments: [],
        message_form: to_form(message_changeset, as: :message),
        messages: [],
        notifications: [],
@@ -108,6 +110,7 @@ defmodule FlashiWeb.ShellLive do
        public_user: nil,
        public_user_follower_count: 0,
        profile_action_deals: [],
+       profile_boost_summary: Billing.boost_dashboard(nil),
        profile_completed_deals: [],
        profile_deals: [],
        profile_listings: [],
@@ -189,6 +192,7 @@ defmodule FlashiWeb.ShellLive do
           {
             %{
               listing: listing,
+              listing_payments: build_listing_payments(listing, socket.assigns.current_user),
               report_form: build_report_form(listing, socket.assigns.current_user)
             },
             listing_page_copy(base_copy, listing)
@@ -202,6 +206,7 @@ defmodule FlashiWeb.ShellLive do
             %{
               appeal_form: build_appeal_form(listing, socket.assigns.current_user),
               listing: listing,
+              listing_payments: build_listing_payments(listing, socket.assigns.current_user),
               latest_revision: latest_revision,
               revision_form: build_revision_form(listing, socket.assigns.current_user)
             },
@@ -217,6 +222,7 @@ defmodule FlashiWeb.ShellLive do
 
           {%{
              profile_action_deals: profile_action_deals,
+             profile_boost_summary: Billing.boost_dashboard(user),
              profile_completed_deals: profile_completed_deals,
              profile_deals: profile_deals,
              profile_reviews: Trust.list_received_reviews(user),
@@ -289,6 +295,34 @@ defmodule FlashiWeb.ShellLive do
 
       {:error, changeset} ->
         {:noreply, assign(socket, :listing_form, to_form(changeset, as: :listing))}
+    end
+  end
+
+  def handle_event("start_boost_checkout", %{"tier" => tier}, socket) do
+    case owner_listing(socket) do
+      nil ->
+        {:noreply, put_flash(socket, :error, "Продвижение доступно только владельцу лота.")}
+
+      listing ->
+        case Billing.create_boost_payment(listing, socket.assigns.current_user, %{"tier" => tier}) do
+          {:ok, _payment} ->
+            {:noreply,
+             socket
+             |> put_flash(:info, "Платеж создан. Ожидаем подтверждение YooKassa.")
+             |> refresh_listing_payments(listing.id)}
+
+          {:error, :invalid_tier} ->
+            {:noreply, put_flash(socket, :error, "Не удалось определить тариф буста.")}
+
+          {:error, :listing_not_boostable} ->
+            {:noreply, put_flash(socket, :error, "Для этого статуса буст пока недоступен.")}
+
+          {:error, :forbidden} ->
+            {:noreply, put_flash(socket, :error, "Продвижение доступно только владельцу лота.")}
+
+          {:error, _changeset} ->
+            {:noreply, put_flash(socket, :error, "Не удалось подготовить платеж.")}
+        end
     end
   end
 
@@ -1432,8 +1466,15 @@ defmodule FlashiWeb.ShellLive do
                 </div>
 
                 <div class="mt-4 space-y-3">
-                  <div class="rounded-[20px] border border-border bg-surface px-4 py-3 text-sm text-secondary">
-                    🔥 Больше показов в ленте — 99 ₽
+                  <div
+                    :for={option <- @boost_options}
+                    class="rounded-[20px] border border-border bg-surface px-4 py-3 text-sm text-secondary"
+                  >
+                    <div class="flex items-center justify-between gap-3">
+                      <span><%= option.label %></span>
+                      <span><%= Catalog.format_price(option.amount, :fixed) %></span>
+                    </div>
+                    <p class="mt-2 text-xs text-muted"><%= option.subtitle %></p>
                   </div>
                   <div class="rounded-[20px] border border-border bg-surface px-4 py-3 text-sm text-muted">
                     ⏳ Автопродление на 72 часа — скоро
@@ -1558,6 +1599,14 @@ defmodule FlashiWeb.ShellLive do
                 </div>
               </div>
             </div>
+
+            <.boost_management_panel
+              :if={owner_listing?(@current_user, @listing)}
+              anchor_id="listing-boost"
+              listing={@listing}
+              payments={@listing_payments}
+              boost_options={@boost_options}
+            />
 
             <div class="mt-5 flex flex-wrap gap-3">
               <.link
@@ -1708,6 +1757,14 @@ defmodule FlashiWeb.ShellLive do
                 </div>
               </div>
             </div>
+
+            <.boost_management_panel
+              :if={owner_listing?(@current_user, @listing)}
+              anchor_id="pending-boost"
+              listing={@listing}
+              payments={@listing_payments}
+              boost_options={@boost_options}
+            />
 
             <div class="mt-5 flex flex-wrap gap-3">
               <%= if @listing.status == :active do %>
@@ -2626,6 +2683,76 @@ defmodule FlashiWeb.ShellLive do
             review_count={length(@profile_reviews)}
           />
 
+          <div id="profile-boosts" class="rounded-[32px] border border-border bg-surface p-5">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <p class="text-xs uppercase tracking-[0.22em] text-muted">Продвижение</p>
+                <h2 class="mt-2 text-lg font-semibold text-primary">Бусты и платежи</h2>
+              </div>
+              <.link
+                navigate={~p"/listings/new#listing-promo"}
+                class="rounded-[20px] border border-border px-3 py-2 text-xs text-secondary"
+              >
+                Запустить
+              </.link>
+            </div>
+
+            <div class="mt-4 grid grid-cols-3 gap-3">
+              <div class="rounded-[24px] border border-border bg-elevated p-4">
+                <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Активные бусты</p>
+                <p class="mt-2 text-lg font-semibold text-primary">
+                  <%= @profile_boost_summary.active_boosts %>
+                </p>
+              </div>
+              <div class="rounded-[24px] border border-border bg-elevated p-4">
+                <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Успешных оплат</p>
+                <p class="mt-2 text-lg font-semibold text-primary">
+                  <%= @profile_boost_summary.successful_payments %>
+                </p>
+              </div>
+              <div class="rounded-[24px] border border-border bg-elevated p-4">
+                <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Суммарно</p>
+                <p class="mt-2 text-lg font-semibold text-primary">
+                  <%= Catalog.format_price(@profile_boost_summary.total_spend, :fixed) %>
+                </p>
+              </div>
+            </div>
+
+            <div class="mt-4 rounded-[24px] border border-border bg-elevated p-4">
+              <div class="flex items-center justify-between gap-3">
+                <p class="text-xs uppercase tracking-[0.18em] text-muted">Последние оплаты</p>
+                <span class="text-xs text-secondary">
+                  <%= length(@profile_boost_summary.recent_payments) %>
+                </span>
+              </div>
+
+              <%= if @profile_boost_summary.recent_payments == [] do %>
+                <p class="mt-3 text-sm text-secondary">
+                  История появится после первого подтверждённого платежа.
+                </p>
+              <% else %>
+                <div class="mt-3 space-y-3">
+                  <div
+                    :for={payment <- @profile_boost_summary.recent_payments}
+                    class="rounded-[20px] border border-border bg-surface px-4 py-3"
+                  >
+                    <div class="flex items-center justify-between gap-3">
+                      <span class="text-sm font-medium text-primary">
+                        <%= payment_kind_copy(payment) %>
+                      </span>
+                      <span class="text-xs text-secondary">
+                        <%= Catalog.format_price(payment.amount, :fixed) %>
+                      </span>
+                    </div>
+                    <p class="mt-2 text-xs text-secondary">
+                      <%= Billing.payment_status_copy(payment) %>
+                    </p>
+                  </div>
+                </div>
+              <% end %>
+            </div>
+          </div>
+
           <div id="profile-deals" class="rounded-[32px] border border-border bg-surface p-5">
             <div class="flex items-center justify-between gap-3">
               <h2 class="text-lg font-semibold text-primary">Мои сделки</h2>
@@ -3322,6 +3449,12 @@ defmodule FlashiWeb.ShellLive do
               Жалобы: <%= @listing.open_report_count %>
             </span>
             <span
+              :if={(@listing.open_appeal_count || 0) > 0}
+              class="rounded-full border border-border px-2 py-1 text-[11px] text-secondary"
+            >
+              Апелляции: <%= @listing.open_appeal_count %>
+            </span>
+            <span
               :for={label <- moderation_labels}
               class="rounded-full border border-border px-2 py-1 text-[11px] text-secondary"
             >
@@ -3371,32 +3504,43 @@ defmodule FlashiWeb.ShellLive do
         </div>
       </div>
 
-      <div class="mt-4 flex flex-wrap gap-2">
-        <button
-          type="button"
-          phx-click="admin_approve_listing"
-          phx-value-listing_id={@listing.id}
-          class="sunrise-button px-4 py-3 text-xs"
-        >
-          Одобрить
-        </button>
-        <button
-          type="button"
-          phx-click="admin_flag_listing"
-          phx-value-listing_id={@listing.id}
-          class="rounded-full border border-border bg-surface px-4 py-3 text-xs font-medium text-secondary"
-        >
-          Флаг
-        </button>
-        <button
-          type="button"
-          phx-click="admin_remove_listing"
-          phx-value-listing_id={@listing.id}
-          class="rounded-full border border-border bg-surface px-4 py-3 text-xs font-medium text-secondary"
-        >
-          Снять
-        </button>
-      </div>
+      <%= if admin_listing_appeal_only?(@listing) do %>
+        <div class="mt-4 flex flex-wrap gap-2">
+          <.link
+            navigate={~p"/admin?panel=appeals"}
+            class="rounded-full border border-border bg-surface px-4 py-3 text-xs font-medium text-secondary"
+          >
+            Открыть апелляции
+          </.link>
+        </div>
+      <% else %>
+        <div class="mt-4 flex flex-wrap gap-2">
+          <button
+            type="button"
+            phx-click="admin_approve_listing"
+            phx-value-listing_id={@listing.id}
+            class="sunrise-button px-4 py-3 text-xs"
+          >
+            Одобрить
+          </button>
+          <button
+            type="button"
+            phx-click="admin_flag_listing"
+            phx-value-listing_id={@listing.id}
+            class="rounded-full border border-border bg-surface px-4 py-3 text-xs font-medium text-secondary"
+          >
+            Флаг
+          </button>
+          <button
+            type="button"
+            phx-click="admin_remove_listing"
+            phx-value-listing_id={@listing.id}
+            class="rounded-full border border-border bg-surface px-4 py-3 text-xs font-medium text-secondary"
+          >
+            Снять
+          </button>
+        </div>
+      <% end %>
     </div>
     """
   end
@@ -3926,15 +4070,110 @@ defmodule FlashiWeb.ShellLive do
     end
   end
 
+  defp build_listing_payments(%Listing{} = listing, current_user) do
+    if owner_listing?(current_user, listing) do
+      Billing.list_listing_payments(listing)
+    else
+      []
+    end
+  end
+
+  defp build_listing_payments(_listing, _current_user), do: []
+
+  attr :anchor_id, :string, default: "listing-boost"
+  attr :listing, :map, required: true
+  attr :payments, :list, default: []
+  attr :boost_options, :list, default: []
+
+  defp boost_management_panel(assigns) do
+    ~H"""
+    <div id={@anchor_id} class="mt-5 rounded-[24px] border border-border bg-elevated p-4">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <p class="text-xs uppercase tracking-[0.18em] text-muted">Продвижение</p>
+          <h3 class="mt-2 text-sm font-semibold text-primary">Поднять карточку в ленте</h3>
+        </div>
+        <span class="text-right text-xs text-secondary">
+          <%= Billing.boost_status_copy(@listing) %>
+        </span>
+      </div>
+
+      <div class="mt-4 space-y-3">
+        <button
+          :for={option <- @boost_options}
+          type="button"
+          phx-click="start_boost_checkout"
+          phx-value-tier={option.code}
+          class="w-full rounded-[20px] border border-border bg-surface px-4 py-3 text-left"
+        >
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-sm font-medium text-primary"><%= option.label %></span>
+            <span class="text-sm text-primary">
+              <%= Catalog.format_price(option.amount, :fixed) %>
+            </span>
+          </div>
+          <p class="mt-2 text-xs text-secondary"><%= option.subtitle %></p>
+        </button>
+      </div>
+
+      <div class="mt-4 rounded-[20px] border border-border bg-surface px-4 py-3">
+        <div class="flex items-center justify-between gap-3">
+          <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Последние платежи</p>
+          <span class="text-xs text-secondary"><%= length(@payments) %></span>
+        </div>
+
+        <div :if={Enum.empty?(@payments)} class="mt-3 text-sm text-secondary">
+          Платежей пока не было.
+        </div>
+
+        <div
+          :for={payment <- @payments}
+          class="mt-3 rounded-[18px] border border-border bg-elevated px-4 py-3"
+        >
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-sm font-medium text-primary"><%= payment_kind_copy(payment) %></span>
+            <span class="text-xs text-secondary">
+              <%= Catalog.format_price(payment.amount, :fixed) %>
+            </span>
+          </div>
+          <p class="mt-2 text-xs text-secondary"><%= Billing.payment_status_copy(payment) %></p>
+          <.link
+            :if={payment.status == :pending && payment.checkout_url}
+            href={payment.checkout_url}
+            target="_blank"
+            rel="noreferrer"
+            class="mt-3 inline-flex text-xs font-medium text-primary"
+          >
+            Открыть оплату
+          </.link>
+        </div>
+      </div>
+    </div>
+    """
+  end
+
   defp refresh_pending_listing(socket, listing_id) do
     listing = Catalog.get_listing(listing_id)
 
     socket
     |> assign(:listing, listing)
+    |> assign(:listing_payments, build_listing_payments(listing, socket.assigns.current_user))
     |> assign(:appeal_form, build_appeal_form(listing, socket.assigns.current_user))
     |> assign(:latest_revision, Catalog.get_latest_listing_revision(listing))
     |> assign(:revision_form, build_revision_form(listing, socket.assigns.current_user))
   end
+
+  defp refresh_listing_payments(socket, listing_id) do
+    listing = Catalog.get_listing(listing_id)
+
+    socket
+    |> assign(:listing, listing)
+    |> assign(:listing_payments, build_listing_payments(listing, socket.assigns.current_user))
+  end
+
+  defp payment_kind_copy(%{kind: :boost_6h}), do: "Буст на 6 часов"
+  defp payment_kind_copy(%{kind: :boost_lifetime}), do: "Буст до конца лота"
+  defp payment_kind_copy(_payment), do: "Продвижение"
 
   defp refresh_public_user_profile(%{assigns: %{public_user: nil}} = socket), do: socket
 
@@ -4777,6 +5016,10 @@ defmodule FlashiWeb.ShellLive do
     ]
   end
 
+  defp admin_listing_appeal_only?(listing) do
+    listing.status == :removed and (listing.open_appeal_count || 0) > 0
+  end
+
   defp admin_listing_priority_copy(listing) do
     case Admin.moderation_priority(listing) do
       :urgent -> "Срочный разбор"
@@ -4984,7 +5227,9 @@ defmodule FlashiWeb.ShellLive do
         :listing_flagged,
         :listing_expired,
         :listing_revision_approved,
-        :listing_revision_rejected
+        :listing_revision_rejected,
+        :boost_activated,
+        :boost_payment_failed
       ]
 
   defp notification_matches_filter?(notification, "deals"),

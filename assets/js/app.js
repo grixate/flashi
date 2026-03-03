@@ -23,6 +23,31 @@ import {LiveSocket} from "phoenix_live_view"
 import topbar from "../vendor/topbar"
 
 const Hooks = {
+  ConnectionStatus: {
+    mounted() {
+      this.syncStatus = () => {
+        const browserOffline = !window.navigator.onLine
+        const liveDisconnected = window.liveSocket && !window.liveSocket.isConnected()
+        const offline = browserOffline || liveDisconnected
+
+        this.el.dataset.state = offline ? "offline" : "online"
+        this.el.classList.toggle("hidden", !offline)
+      }
+
+      this.syncStatus()
+      this.interval = window.setInterval(this.syncStatus, 1500)
+      window.addEventListener("online", this.syncStatus)
+      window.addEventListener("offline", this.syncStatus)
+      window.addEventListener("phx:page-loading-stop", this.syncStatus)
+    },
+
+    destroyed() {
+      window.clearInterval(this.interval)
+      window.removeEventListener("online", this.syncStatus)
+      window.removeEventListener("offline", this.syncStatus)
+      window.removeEventListener("phx:page-loading-stop", this.syncStatus)
+    }
+  },
   FeedSwipe: {
     mounted() {
       this.el.dataset.jsReady = "true"

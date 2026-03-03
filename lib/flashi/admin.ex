@@ -10,12 +10,14 @@ defmodule Flashi.Admin do
   alias Flashi.Accounts.User
   alias Flashi.Analytics
   alias Flashi.Catalog.Listing
+  alias Flashi.Moderation.Appeal
   alias Flashi.Moderation.Report
   alias Flashi.Notifications
   alias Flashi.Repo
   alias Flashi.Trust.Deal
 
   @moderation_statuses [:pending_moderation, :flagged]
+  @queue_statuses [:pending_moderation, :flagged, :removed]
 
   @spec dashboard() :: %{
           audit_events: [Flashi.Analytics.Event.t()],
@@ -43,17 +45,23 @@ defmodule Flashi.Admin do
   def list_moderation_queue do
     listings =
       Listing
-      |> where([listing], listing.status in ^@moderation_statuses)
+      |> where([listing], listing.status in ^@queue_statuses)
       |> order_by([listing], asc: listing.created_at)
       |> preload([:user, :category])
       |> Repo.all()
 
     report_counts = open_report_counts_by_listing(Enum.map(listings, & &1.id))
+    appeal_counts = open_appeal_counts_by_listing(Enum.map(listings, & &1.id))
 
     listings
     |> Enum.map(fn listing ->
-      %{listing | open_report_count: Map.get(report_counts, listing.id, 0)}
+      %{
+        listing
+        | open_report_count: Map.get(report_counts, listing.id, 0),
+          open_appeal_count: Map.get(appeal_counts, listing.id, 0)
+      }
     end)
+    |> Enum.filter(&queue_listing?(&1))
     |> Enum.sort_by(&{moderation_priority_rank(&1), &1.created_at || DateTime.utc_now()})
   end
 
@@ -63,6 +71,9 @@ defmodule Flashi.Admin do
     risk_level = moderation_risk_level(listing)
 
     cond do
+      (listing.open_appeal_count || 0) >= 1 ->
+        :urgent
+
       (listing.open_report_count || 0) >= 2 ->
         :urgent
 
@@ -276,6 +287,21 @@ defmodule Flashi.Admin do
     |> Repo.all()
     |> Map.new()
   end
+
+  defp open_appeal_counts_by_listing([]), do: %{}
+
+  defp open_appeal_counts_by_listing(listing_ids) do
+    from(appeal in Appeal,
+      where: appeal.status == :open and appeal.listing_id in ^listing_ids,
+      group_by: appeal.listing_id,
+      select: {appeal.listing_id, count(appeal.id)}
+    )
+    |> Repo.all()
+    |> Map.new()
+  end
+
+  defp queue_listing?(%Listing{status: :removed, open_appeal_count: count}), do: (count || 0) > 0
+  defp queue_listing?(%Listing{}), do: true
 
   defp moderation_priority_rank(listing) do
     case moderation_priority(listing) do

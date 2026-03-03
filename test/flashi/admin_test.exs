@@ -130,6 +130,27 @@ defmodule Flashi.AdminTest do
     assert Admin.moderation_priority(queued_listing) == :urgent
   end
 
+  test "removed listings with open appeals stay in the queue as urgent items" do
+    seller = user_fixture(%{email: "admin-appeal-queue-seller@example.com"})
+    category = category_fixture()
+
+    listing =
+      pending_listing_fixture(seller, category, %{
+        title: "Removed Appeal Item",
+        status: :removed
+      })
+
+    assert {:ok, _appeal} =
+             Moderation.submit_appeal(seller, listing, %{
+               "reason" => "Это безопасное объявление, прошу пересмотреть удаление."
+             })
+
+    queued_listing = Admin.list_moderation_queue() |> Enum.find(&(&1.id == listing.id))
+
+    assert queued_listing.open_appeal_count == 1
+    assert Admin.moderation_priority(queued_listing) == :urgent
+  end
+
   defp user_fixture(attrs) do
     unique = System.unique_integer([:positive])
 

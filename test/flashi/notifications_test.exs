@@ -3,6 +3,7 @@ defmodule Flashi.NotificationsTest do
 
   alias Flashi.Accounts
   alias Flashi.Accounts.User
+  alias Flashi.Billing
   alias Flashi.Catalog
   alias Flashi.Catalog.Category
   alias Flashi.Messaging
@@ -114,6 +115,43 @@ defmodule Flashi.NotificationsTest do
 
     assert Catalog.get_listing_revision(rejected_revision.id).status == :rejected
     assert hd(Notifications.list_notifications(seller)).type == :listing_revision_rejected
+  end
+
+  test "boost payment outcomes create seller notifications" do
+    seller =
+      user_fixture(%{email: "seller-boost-notify@example.com", display_name: "Boost Seller"})
+
+    category = category_fixture()
+    listing = listing_fixture(seller, category)
+
+    Notifications.mark_all_read(seller)
+
+    assert {:ok, payment} = Billing.create_boost_payment(listing, seller, %{"tier" => "boost_6h"})
+
+    assert {:ok, _processed_payment} =
+             Billing.process_yookassa_webhook(
+               payment.provider_payment_id,
+               "succeeded",
+               %{"status" => "succeeded"}
+             )
+
+    assert hd(Notifications.list_notifications(seller)).type == :boost_activated
+
+    Notifications.mark_all_read(seller)
+
+    assert {:ok, failed_payment} =
+             Billing.create_boost_payment(Catalog.get_listing!(listing.id), seller, %{
+               "tier" => "boost_lifetime"
+             })
+
+    assert {:ok, _processed_payment} =
+             Billing.process_yookassa_webhook(
+               failed_payment.provider_payment_id,
+               "failed",
+               %{"status" => "failed"}
+             )
+
+    assert hd(Notifications.list_notifications(seller)).type == :boost_payment_failed
   end
 
   test "deal lifecycle changes notify the opposite participant" do

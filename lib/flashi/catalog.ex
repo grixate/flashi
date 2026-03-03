@@ -481,20 +481,27 @@ defmodule Flashi.Catalog do
 
   @spec expire_listing(Listing.t()) :: {:ok, Listing.t()} | {:error, Ecto.Changeset.t()}
   def expire_listing(%Listing{} = listing) do
-    if listing.status == :active do
-      listing
-      |> change(%{status: :expired})
-      |> Repo.update()
-      |> case do
-        {:ok, updated_listing} ->
-          _ = Notifications.notify_listing_expired(updated_listing)
-          {:ok, updated_listing}
+    cond do
+      listing.status == :active ->
+        listing
+        |> change(%{status: :expired, boosted: false, boosted_until: nil})
+        |> Repo.update()
+        |> case do
+          {:ok, updated_listing} ->
+            _ = Notifications.notify_listing_expired(updated_listing)
+            {:ok, updated_listing}
 
-        {:error, changeset} ->
-          {:error, changeset}
-      end
-    else
-      {:ok, listing}
+          {:error, changeset} ->
+            {:error, changeset}
+        end
+
+      listing.status == :expired and (listing.boosted || not is_nil(listing.boosted_until)) ->
+        listing
+        |> change(%{boosted: false, boosted_until: nil})
+        |> Repo.update()
+
+      true ->
+        {:ok, listing}
     end
   end
 

@@ -12,6 +12,20 @@
     </script>
   </head>
   <body class="min-h-full bg-[var(--color-base)] text-[var(--color-text-primary)] antialiased">
+    <div
+      id="network-status-banner"
+      phx-hook="ConnectionStatus"
+      data-state="online"
+      class="hidden fixed inset-x-0 top-0 z-50 px-4 pt-4"
+      aria-live="polite"
+    >
+      <div class="mx-auto flex max-w-md items-center justify-between gap-3 rounded-[20px] border border-amber-300/30 bg-amber-500/90 px-4 py-3 text-sm font-medium text-zinc-950 shadow-lg shadow-amber-500/20 backdrop-blur">
+        <span>Соединение нестабильно. Flashi попробует переподключиться.</span>
+        <span class="rounded-full bg-black/10 px-2 py-1 text-[11px] uppercase tracking-[0.18em]">
+          Offline
+        </span>
+      </div>
+    </div>
     <%= @inner_content %>
   </body>
 </html>

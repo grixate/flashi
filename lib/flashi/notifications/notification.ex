@@ -18,6 +18,8 @@ defmodule Flashi.Notifications.Notification do
     :listing_expired,
     :listing_revision_approved,
     :listing_revision_rejected,
+    :boost_activated,
+    :boost_payment_failed,
     :deal_pending_confirmation,
     :deal_reminder,
     :deal_confirmed,

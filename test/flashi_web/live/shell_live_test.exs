@@ -5,6 +5,7 @@ defmodule FlashiWeb.ShellLiveTest do
 
   alias Flashi.Accounts
   alias Flashi.Accounts.User
+  alias Flashi.Billing
   alias Flashi.Catalog
   alias Flashi.Catalog.Category
   alias Flashi.Messaging
@@ -115,6 +116,12 @@ defmodule FlashiWeb.ShellLiveTest do
 
     assert blocked_listing.status == :flagged
 
+    removed_listing =
+      pending_listing_fixture(seller, category, %{
+        title: "Appeal Queue Item",
+        status: :removed
+      })
+
     assert {:ok, _report} =
              Moderation.submit_report(reporter, pending_listing, %{
                "reason" => "spam",
@@ -124,6 +131,11 @@ defmodule FlashiWeb.ShellLiveTest do
     assert {:ok, _appeal} =
              Moderation.submit_appeal(seller, flagged_listing, %{
                "reason" => "Это безопасное объявление, прошу вернуть его в ленту."
+             })
+
+    assert {:ok, _appeal} =
+             Moderation.submit_appeal(seller, removed_listing, %{
+               "reason" => "Это безопасное объявление, прошу пересмотреть удаление."
              })
 
     conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(admin)
@@ -157,6 +169,9 @@ defmodule FlashiWeb.ShellLiveTest do
     {:ok, _urgent_view, urgent_html} = live(conn, ~p"/admin?panel=queue&queue=urgent")
     assert urgent_html =~ "Flagged Appeal Item"
     assert urgent_html =~ blocked_listing.title
+    assert urgent_html =~ "Appeal Queue Item"
+    assert urgent_html =~ "Апелляции: 1"
+    assert urgent_html =~ "Открыть апелляции"
     refute urgent_html =~ "Admin Queue Item"
 
     {:ok, _review_view, review_html} = live(conn, ~p"/admin?panel=queue&queue=review")
@@ -183,7 +198,11 @@ defmodule FlashiWeb.ShellLiveTest do
     render_click(view, "admin_resolve_report", %{"report_id" => report.id})
     assert Moderation.open_reports() == []
 
-    [appeal] = Moderation.open_appeals()
+    appeal =
+      Moderation.open_appeals()
+      |> Enum.find(&(&1.listing_id == flagged_listing.id))
+
+    assert appeal
     render_click(view, "admin_approve_appeal", %{"appeal_id" => appeal.id})
     assert Catalog.get_listing!(flagged_listing.id).status == :active
 
@@ -330,11 +349,62 @@ defmodule FlashiWeb.ShellLiveTest do
 
     conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(seller)
 
-    {:ok, _view, html} = live(conn, ~p"/listings/#{listing.id}/pending")
+    {:ok, view, html} = live(conn, ~p"/listings/#{listing.id}/pending")
 
     assert html =~ "Публичная ссылка"
     assert html =~ "Быстрое обновление цены"
     assert html =~ "Редактирование через ревизию"
+    assert html =~ "Поднять карточку в ленте"
+    assert html =~ "Буст не активирован"
+
+    render_click(view, "start_boost_checkout", %{"tier" => "boost_6h"})
+
+    updated_html = render(view)
+
+    assert updated_html =~ "Ожидаем подтверждение YooKassa"
+    assert updated_html =~ "Буст на 6 часов"
+
+    [payment] = Billing.list_listing_payments(Catalog.get_listing!(listing.id))
+    assert payment.status == :pending
+  end
+
+  test "profile shows boost payment summary", %{conn: conn} do
+    seller =
+      user_fixture(%{email: "profile-boost-seller@example.com", display_name: "Boost Seller"})
+
+    category = category_fixture()
+
+    {:ok, listing} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "Fujifilm X100VI",
+        "description" => "Свежая камера с коробкой",
+        "price" => "185000",
+        "price_type" => "fixed",
+        "condition" => "like_new",
+        "city" => "moscow"
+      })
+
+    listing = Catalog.get_listing!(listing.id)
+
+    assert {:ok, payment} = Billing.create_boost_payment(listing, seller, %{"tier" => "boost_6h"})
+
+    assert {:ok, _processed_payment} =
+             Billing.process_yookassa_webhook(
+               payment.provider_payment_id,
+               "succeeded",
+               %{"status" => "succeeded"}
+             )
+
+    conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(seller)
+
+    {:ok, _view, html} = live(conn, ~p"/profile")
+
+    assert html =~ "Бусты и платежи"
+    assert html =~ "Активные бусты"
+    assert html =~ "Успешных оплат"
+    assert html =~ "Буст на 6 часов"
+    assert html =~ "99 ₽"
   end
 
   test "notifications page filters listing and activity notifications", %{conn: conn} do
@@ -363,6 +433,17 @@ defmodule FlashiWeb.ShellLiveTest do
         "city" => "moscow"
       })
 
+    listing = Catalog.get_listing!(listing.id)
+
+    assert {:ok, payment} = Billing.create_boost_payment(listing, seller, %{"tier" => "boost_6h"})
+
+    assert {:ok, _processed_payment} =
+             Billing.process_yookassa_webhook(
+               payment.provider_payment_id,
+               "succeeded",
+               %{"status" => "succeeded"}
+             )
+
     assert {:ok, _conversation} =
              Messaging.flash_interest(Catalog.get_listing!(listing.id), buyer)
 
@@ -371,6 +452,7 @@ defmodule FlashiWeb.ShellLiveTest do
     {:ok, view, html} = live(conn, ~p"/notifications")
 
     assert html =~ "Объявление одобрено"
+    assert html =~ "Продвижение включено"
     assert html =~ "Новый интерес"
 
     render_click(view, "set_notification_filter", %{"filter" => "activity"})
@@ -383,6 +465,7 @@ defmodule FlashiWeb.ShellLiveTest do
 
     listing_html = render(view)
     assert listing_html =~ "Объявление одобрено"
+    assert listing_html =~ "Продвижение включено"
     refute listing_html =~ "Новый интерес"
   end
 
