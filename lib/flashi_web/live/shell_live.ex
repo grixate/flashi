@@ -178,9 +178,10 @@ defmodule FlashiWeb.ShellLive do
 
         :profile ->
           user = socket.assigns.current_user
+          profile_deals = user |> Trust.list_user_deals() |> prioritize_profile_deals(user)
 
           {%{
-             profile_deals: Trust.list_user_deals(user),
+             profile_deals: profile_deals,
              profile_reviews: Trust.list_received_reviews(user),
              profile_listings: if(user, do: Catalog.list_user_listings(user), else: [])
            }, base_copy}
@@ -1574,6 +1575,12 @@ defmodule FlashiWeb.ShellLive do
               <h2 class="text-lg font-semibold text-primary">Мои сделки</h2>
               <div class="flex items-center gap-2">
                 <span
+                  :if={action_required_summary_copy(@profile_deals, @current_user)}
+                  class="rounded-full bg-urgency px-2 py-1 text-[11px] font-semibold text-white"
+                >
+                  <%= action_required_summary_copy(@profile_deals, @current_user) %>
+                </span>
+                <span
                   :if={pending_deal_badge_copy(@profile_deals, @current_user)}
                   class="text-xs text-secondary"
                 >
@@ -1587,6 +1594,12 @@ defmodule FlashiWeb.ShellLive do
                 Пока нет сделок. Они появятся после продажи и подтверждения в чате.
               </p>
             <% else %>
+              <p
+                :if={action_required_summary_copy(@profile_deals, @current_user)}
+                class="mt-3 text-xs text-secondary"
+              >
+                Сначала показаны сделки, где нужен ваш следующий шаг.
+              </p>
               <div class="mt-4 space-y-3">
                 <div
                   :for={deal <- @profile_deals}
@@ -2596,6 +2609,13 @@ defmodule FlashiWeb.ShellLive do
 
   defp pending_deal_badge_copy(_deals, _current_user), do: nil
 
+  defp action_required_summary_copy(deals, current_user) do
+    case profile_action_required_count(deals, current_user) do
+      0 -> nil
+      count -> "Нужен ваш шаг: #{count}"
+    end
+  end
+
   defp pending_deal_window_copy(%{status: :pending_buyer_confirmation} = deal) do
     if pending_deal_overdue?(deal) do
       "Автозакрытие задержалось"
@@ -2637,6 +2657,56 @@ defmodule FlashiWeb.ShellLive do
 
   defp maybe_append_pending_badge(badges, count, label),
     do: badges ++ ["#{label}: #{count}"]
+
+  defp prioritize_profile_deals(deals, current_user)
+       when is_list(deals) and not is_nil(current_user) do
+    Enum.sort_by(deals, fn deal ->
+      {deal_priority_for_user(deal, current_user), -deal_sort_timestamp_value(deal)}
+    end)
+  end
+
+  defp prioritize_profile_deals(deals, _current_user), do: deals
+
+  defp profile_action_required_count(deals, current_user)
+       when is_list(deals) and not is_nil(current_user) do
+    Enum.count(deals, &deal_requires_action?(&1, current_user))
+  end
+
+  defp profile_action_required_count(_deals, _current_user), do: 0
+
+  defp deal_requires_action?(deal, current_user),
+    do: deal_priority_for_user(deal, current_user) < 3
+
+  defp deal_priority_for_user(
+         %{status: :pending_buyer_confirmation, buyer_id: buyer_id},
+         current_user
+       )
+       when buyer_id == current_user.id,
+       do: 0
+
+  defp deal_priority_for_user(
+         %{status: :pending_buyer_confirmation, seller_id: seller_id},
+         current_user
+       )
+       when seller_id == current_user.id,
+       do: 1
+
+  defp deal_priority_for_user(
+         %{status: status, buyer_id: buyer_id, buyer_rating: nil},
+         current_user
+       )
+       when status in [:confirmed, :unverified] and buyer_id == current_user.id,
+       do: 2
+
+  defp deal_priority_for_user(_deal, _current_user), do: 3
+
+  defp deal_sort_timestamp_value(%{updated_at: %DateTime{} = updated_at}),
+    do: DateTime.to_unix(updated_at, :microsecond)
+
+  defp deal_sort_timestamp_value(%{inserted_at: %DateTime{} = inserted_at}),
+    do: DateTime.to_unix(inserted_at, :microsecond)
+
+  defp deal_sort_timestamp_value(_deal), do: 0
 
   defp deal_review_body(%{buyer_review: review}) when is_binary(review), do: review
   defp deal_review_body(_deal), do: "Без текстового комментария."
