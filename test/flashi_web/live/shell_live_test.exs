@@ -834,6 +834,46 @@ defmodule FlashiWeb.ShellLiveTest do
     refute filtered_html =~ "Объявление одобрено"
   end
 
+  test "buyer sees confirmation next step in deal notifications", %{conn: conn} do
+    seller =
+      user_fixture(%{
+        email: "notifications-pending-seller@example.com",
+        display_name: "Notifications Pending Seller"
+      })
+
+    buyer =
+      user_fixture(%{
+        email: "notifications-pending-buyer@example.com",
+        display_name: "Notifications Pending Buyer"
+      })
+
+    category = category_fixture()
+
+    {:ok, listing} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "Samsung Galaxy Watch 7",
+        "description" => "Почти новые часы с коробкой",
+        "price" => "24000",
+        "price_type" => "fixed",
+        "condition" => "like_new",
+        "city" => "moscow"
+      })
+
+    assert {:ok, conversation} = Messaging.flash_interest(Catalog.get_listing!(listing.id), buyer)
+
+    seller_conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(seller)
+    buyer_conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(buyer)
+
+    {:ok, seller_view, _html} = live(seller_conn, ~p"/chats/#{conversation.id}")
+    render_click(seller_view, "mark_listing_sold")
+
+    {:ok, _view, html} = live(buyer_conn, ~p"/notifications")
+
+    assert html =~ "Нужен ваш шаг: 1"
+    assert html =~ "Следующий шаг: Подтвердите сделку в чате."
+  end
+
   test "buyer sees automatic rating prompt in notifications", %{conn: conn} do
     seller =
       user_fixture(%{
@@ -877,11 +917,14 @@ defmodule FlashiWeb.ShellLiveTest do
     {:ok, view, html} = live(buyer_conn, ~p"/notifications")
 
     assert html =~ "Оцените продавца"
+    assert html =~ "Нужен ваш шаг: 2"
+    assert html =~ "Следующий шаг: Откройте чат и оцените продавца."
 
     render_click(view, "set_notification_filter", %{"filter" => "deals"})
 
     filtered_html = render(view)
     assert filtered_html =~ "Оцените продавца"
+    assert filtered_html =~ "Следующий шаг: Откройте чат и оцените продавца."
     refute filtered_html =~ "Объявление одобрено"
   end
 

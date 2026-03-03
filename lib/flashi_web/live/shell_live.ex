@@ -1297,6 +1297,25 @@ defmodule FlashiWeb.ShellLive do
               Пока нет уведомлений.
             </div>
           <% else %>
+            <div
+              :if={
+                action_required_notification_summary_copy(
+                  filtered_notifications(@notifications, @notification_filter),
+                  @current_user
+                )
+              }
+              class="rounded-[28px] border border-border bg-surface p-4"
+            >
+              <p class="text-xs font-semibold uppercase tracking-[0.22em] text-muted">
+                <%= action_required_notification_summary_copy(
+                  filtered_notifications(@notifications, @notification_filter),
+                  @current_user
+                ) %>
+              </p>
+              <p class="mt-2 text-sm text-secondary">
+                Важные уведомления уже содержат следующий шаг прямо в карточке.
+              </p>
+            </div>
             <%= if unread_notifications(@notifications, @notification_filter) != [] do %>
               <div class="rounded-[32px] border border-border bg-surface p-5">
                 <p class="text-xs uppercase tracking-[0.22em] text-muted">Новые</p>
@@ -1304,6 +1323,7 @@ defmodule FlashiWeb.ShellLive do
                   <.notification_card
                     :for={notification <- unread_notifications(@notifications, @notification_filter)}
                     notification={notification}
+                    current_user={@current_user}
                   />
                 </div>
               </div>
@@ -1316,6 +1336,7 @@ defmodule FlashiWeb.ShellLive do
                   <.notification_card
                     :for={notification <- read_notifications(@notifications, @notification_filter)}
                     notification={notification}
+                    current_user={@current_user}
                   />
                 </div>
               </div>
@@ -2109,6 +2130,7 @@ defmodule FlashiWeb.ShellLive do
   end
 
   attr :notification, :any, required: true
+  attr :current_user, :any, required: true
 
   defp notification_card(assigns) do
     path = notification_path(assigns.notification)
@@ -2130,6 +2152,12 @@ defmodule FlashiWeb.ShellLive do
           </p>
         </div>
         <p class="mt-3 text-sm leading-6 text-secondary"><%= @notification.body %></p>
+        <p
+          :if={notification_action_copy(@notification, @current_user)}
+          class="mt-2 text-xs font-medium text-primary"
+        >
+          Следующий шаг: <%= notification_action_copy(@notification, @current_user) %>
+        </p>
       </.link>
     <% else %>
       <div class="rounded-[24px] border border-border bg-surface p-4">
@@ -2143,6 +2171,12 @@ defmodule FlashiWeb.ShellLive do
           </p>
         </div>
         <p class="mt-3 text-sm leading-6 text-secondary"><%= @notification.body %></p>
+        <p
+          :if={notification_action_copy(@notification, @current_user)}
+          class="mt-2 text-xs font-medium text-primary"
+        >
+          Следующий шаг: <%= notification_action_copy(@notification, @current_user) %>
+        </p>
       </div>
     <% end %>
     """
@@ -2846,6 +2880,32 @@ defmodule FlashiWeb.ShellLive do
   defp deal_rating_options do
     Enum.map(5..1//-1, &{"#{&1} ★", &1})
   end
+
+  defp notification_action_copy(%{type: :deal_pending_confirmation}, _current_user),
+    do: "Подтвердите сделку в чате."
+
+  defp notification_action_copy(%{type: :deal_reminder}, _current_user),
+    do: "Подтвердите сделку до автозакрытия."
+
+  defp notification_action_copy(%{type: :deal_rating_requested}, _current_user),
+    do: "Откройте чат и оцените продавца."
+
+  defp notification_action_copy(_notification, _current_user), do: nil
+
+  defp action_required_notification_summary_copy(notifications, current_user) do
+    case action_required_notification_count(notifications, current_user) do
+      0 -> nil
+      count -> "Нужен ваш шаг: #{count}"
+    end
+  end
+
+  defp action_required_notification_count(notifications, current_user)
+       when is_list(notifications) do
+    notifications
+    |> Enum.count(&(not is_nil(notification_action_copy(&1, current_user))))
+  end
+
+  defp action_required_notification_count(_notifications, _current_user), do: 0
 
   defp notification_path(%{data: %{"path" => path}}) when is_binary(path), do: path
   defp notification_path(_notification), do: nil
