@@ -17,7 +17,3 @@ end
 defmodule Flashi.Moderation do
   @moduledoc "Automated moderation, reports, and appeals boundary."
 end
-
-defmodule Flashi.Admin do
-  @moduledoc "Admin-facing workflows and dashboards."
-end

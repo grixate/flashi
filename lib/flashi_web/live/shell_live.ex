@@ -3,7 +3,7 @@ defmodule FlashiWeb.ShellLive do
 
   use FlashiWeb, :live_view
 
-  alias Flashi.{Accounts, Catalog, Messaging, Notifications, Trust}
+  alias Flashi.{Accounts, Admin, Catalog, Messaging, Notifications, Trust}
   alias Flashi.Catalog.Listing
   alias Flashi.Messaging.Message
 
@@ -72,6 +72,9 @@ defmodule FlashiWeb.ShellLive do
 
     {:ok,
      assign(socket,
+       admin_moderation_queue: [],
+       admin_recent_users: [],
+       admin_stats: %{},
        categories: Catalog.category_options(),
        conditions: Catalog.condition_options(),
        deal_rating_options: deal_rating_options(),
@@ -123,6 +126,15 @@ defmodule FlashiWeb.ShellLive do
 
     {assigns, page_copy} =
       case action do
+        :admin ->
+          dashboard = Admin.dashboard()
+
+          {%{
+             admin_stats: dashboard.stats,
+             admin_moderation_queue: dashboard.moderation_queue,
+             admin_recent_users: dashboard.recent_users
+           }, base_copy}
+
         :feed ->
           listings = Catalog.list_feed_listings()
 
@@ -259,6 +271,88 @@ defmodule FlashiWeb.ShellLive do
 
       {:error, changeset} ->
         {:noreply, assign(socket, :listing_form, to_form(changeset, as: :listing))}
+    end
+  end
+
+  def handle_event("admin_approve_listing", %{"listing_id" => listing_id}, socket) do
+    case Admin.approve_listing(listing_id, socket.assigns.current_user) do
+      {:ok, _listing} ->
+        {:noreply,
+         socket
+         |> refresh_admin_dashboard()
+         |> put_flash(:info, "Объявление одобрено администратором.")}
+
+      {:error, :invalid_status} ->
+        {:noreply, put_flash(socket, :error, "Объявление уже вне очереди модерации.")}
+
+      {:error, :not_found} ->
+        {:noreply, put_flash(socket, :error, "Объявление не найдено.")}
+
+      {:error, :forbidden} ->
+        {:noreply, put_flash(socket, :error, "Действие доступно только администратору.")}
+
+      {:error, %Ecto.Changeset{}} ->
+        {:noreply, put_flash(socket, :error, "Не удалось обновить объявление.")}
+    end
+  end
+
+  def handle_event("admin_flag_listing", %{"listing_id" => listing_id}, socket) do
+    case Admin.flag_listing(listing_id, socket.assigns.current_user) do
+      {:ok, _listing} ->
+        {:noreply,
+         socket
+         |> refresh_admin_dashboard()
+         |> put_flash(:info, "Объявление помечено для ручной проверки.")}
+
+      {:error, :not_found} ->
+        {:noreply, put_flash(socket, :error, "Объявление не найдено.")}
+
+      {:error, :forbidden} ->
+        {:noreply, put_flash(socket, :error, "Действие доступно только администратору.")}
+
+      {:error, %Ecto.Changeset{}} ->
+        {:noreply, put_flash(socket, :error, "Не удалось обновить объявление.")}
+    end
+  end
+
+  def handle_event("admin_remove_listing", %{"listing_id" => listing_id}, socket) do
+    case Admin.remove_listing(listing_id, socket.assigns.current_user) do
+      {:ok, _listing} ->
+        {:noreply,
+         socket
+         |> refresh_admin_dashboard()
+         |> put_flash(:info, "Объявление снято с публикации.")}
+
+      {:error, :not_found} ->
+        {:noreply, put_flash(socket, :error, "Объявление не найдено.")}
+
+      {:error, :forbidden} ->
+        {:noreply, put_flash(socket, :error, "Действие доступно только администратору.")}
+
+      {:error, %Ecto.Changeset{}} ->
+        {:noreply, put_flash(socket, :error, "Не удалось обновить объявление.")}
+    end
+  end
+
+  def handle_event("admin_ban_user", %{"user_id" => user_id}, socket) do
+    case Admin.ban_user(user_id, socket.assigns.current_user) do
+      {:ok, _user} ->
+        {:noreply,
+         socket
+         |> refresh_admin_dashboard()
+         |> put_flash(:info, "Пользователь заблокирован.")}
+
+      {:error, :cannot_ban_self} ->
+        {:noreply, put_flash(socket, :error, "Нельзя заблокировать свой аккаунт.")}
+
+      {:error, :not_found} ->
+        {:noreply, put_flash(socket, :error, "Пользователь не найден.")}
+
+      {:error, :forbidden} ->
+        {:noreply, put_flash(socket, :error, "Действие доступно только администратору.")}
+
+      {:error, %Ecto.Changeset{}} ->
+        {:noreply, put_flash(socket, :error, "Не удалось обновить пользователя.")}
     end
   end
 
@@ -1526,6 +1620,99 @@ defmodule FlashiWeb.ShellLive do
           </div>
         </section>
 
+        <section :if={@live_action == :admin} class="space-y-4">
+          <div class="rounded-[32px] border border-border bg-surface p-5">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <p class="text-xs uppercase tracking-[0.22em] text-muted">Stage 6</p>
+                <h2 class="mt-2 text-lg font-semibold text-primary">Модерация и операции</h2>
+              </div>
+              <span class="rounded-full border border-border bg-elevated px-3 py-2 text-xs text-secondary">
+                Admin
+              </span>
+            </div>
+
+            <p class="mt-3 text-sm leading-6 text-secondary"><%= @page_copy.subtitle %></p>
+
+            <div class="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div class="rounded-[24px] border border-border bg-elevated p-4">
+                <p class="text-[11px] uppercase tracking-[0.18em] text-muted">На модерации</p>
+                <p class="mt-2 text-lg font-semibold text-primary">
+                  <%= Map.get(@admin_stats, :pending_count, 0) %>
+                </p>
+              </div>
+              <div class="rounded-[24px] border border-border bg-elevated p-4">
+                <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Флаги</p>
+                <p class="mt-2 text-lg font-semibold text-primary">
+                  <%= Map.get(@admin_stats, :flagged_count, 0) %>
+                </p>
+              </div>
+              <div class="rounded-[24px] border border-border bg-elevated p-4">
+                <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Активны</p>
+                <p class="mt-2 text-lg font-semibold text-primary">
+                  <%= Map.get(@admin_stats, :active_count, 0) %>
+                </p>
+              </div>
+              <div class="rounded-[24px] border border-border bg-elevated p-4">
+                <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Пользователи</p>
+                <p class="mt-2 text-lg font-semibold text-primary">
+                  <%= Map.get(@admin_stats, :user_count, 0) %>
+                </p>
+              </div>
+              <div class="rounded-[24px] border border-border bg-elevated p-4">
+                <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Заблокированы</p>
+                <p class="mt-2 text-lg font-semibold text-primary">
+                  <%= Map.get(@admin_stats, :banned_user_count, 0) %>
+                </p>
+              </div>
+              <div class="rounded-[24px] border border-border bg-elevated p-4">
+                <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Сделки</p>
+                <p class="mt-2 text-lg font-semibold text-primary">
+                  <%= Map.get(@admin_stats, :deal_count, 0) %>
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div id="admin-moderation" class="rounded-[32px] border border-border bg-surface p-5">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <p class="text-xs uppercase tracking-[0.22em] text-muted">Очередь</p>
+                <h2 class="mt-2 text-lg font-semibold text-primary">Ручная модерация</h2>
+              </div>
+              <span class="text-xs text-muted"><%= length(@admin_moderation_queue) %></span>
+            </div>
+
+            <%= if @admin_moderation_queue == [] do %>
+              <p class="mt-4 text-sm text-secondary">
+                Очередь пуста. Автомодерация справляется сама.
+              </p>
+            <% else %>
+              <div class="mt-4 space-y-3">
+                <.admin_listing_row :for={listing <- @admin_moderation_queue} listing={listing} />
+              </div>
+            <% end %>
+          </div>
+
+          <div id="admin-users" class="rounded-[32px] border border-border bg-surface p-5">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <p class="text-xs uppercase tracking-[0.22em] text-muted">Пользователи</p>
+                <h2 class="mt-2 text-lg font-semibold text-primary">Последние аккаунты</h2>
+              </div>
+              <span class="text-xs text-muted"><%= length(@admin_recent_users) %></span>
+            </div>
+
+            <div class="mt-4 space-y-3">
+              <.admin_user_row
+                :for={user <- @admin_recent_users}
+                user={user}
+                current_user={@current_user}
+              />
+            </div>
+          </div>
+        </section>
+
         <section :if={@live_action == :notifications} class="space-y-4">
           <div class="rounded-[32px] border border-border bg-surface p-5">
             <.profile_identity_badge user={@current_user} count={@notification_count} />
@@ -2673,6 +2860,112 @@ defmodule FlashiWeb.ShellLive do
     """
   end
 
+  attr :listing, :any, required: true
+
+  defp admin_listing_row(assigns) do
+    ~H"""
+    <div class="rounded-[24px] border border-border bg-elevated p-4">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <p class="truncate text-sm font-semibold text-primary"><%= @listing.title %></p>
+            <span class={deal_badge_classes(@listing.status)}>
+              <%= listing_status_copy(@listing.status) %>
+            </span>
+          </div>
+          <p class="mt-1 text-xs text-secondary">
+            <%= @listing.user.display_name || @listing.user.email || "Пользователь" %> · <%= @listing.category.name %>
+          </p>
+          <p class="mt-2 text-xs text-muted">
+            <%= Catalog.format_price(@listing.price, @listing.price_type) %> · <%= Catalog.countdown_label(
+              @listing
+            ) %>
+          </p>
+        </div>
+
+        <.link
+          navigate={~p"/listings/#{@listing.id}/pending"}
+          class="rounded-full border border-border px-3 py-2 text-xs text-secondary"
+        >
+          Открыть
+        </.link>
+      </div>
+
+      <div class="mt-4 flex flex-wrap gap-2">
+        <button
+          type="button"
+          phx-click="admin_approve_listing"
+          phx-value-listing_id={@listing.id}
+          class="sunrise-button px-4 py-3 text-xs"
+        >
+          Одобрить
+        </button>
+        <button
+          type="button"
+          phx-click="admin_flag_listing"
+          phx-value-listing_id={@listing.id}
+          class="rounded-full border border-border bg-surface px-4 py-3 text-xs font-medium text-secondary"
+        >
+          Флаг
+        </button>
+        <button
+          type="button"
+          phx-click="admin_remove_listing"
+          phx-value-listing_id={@listing.id}
+          class="rounded-full border border-border bg-surface px-4 py-3 text-xs font-medium text-secondary"
+        >
+          Снять
+        </button>
+      </div>
+    </div>
+    """
+  end
+
+  attr :user, :any, required: true
+  attr :current_user, :any, required: true
+
+  defp admin_user_row(assigns) do
+    ~H"""
+    <div class="rounded-[24px] border border-border bg-elevated p-4">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <p class="text-sm font-semibold text-primary">
+              <%= @user.display_name || @user.email || "Пользователь" %>
+            </p>
+            <span
+              :if={@user.role == :admin}
+              class="rounded-full border border-border px-2 py-1 text-[11px] text-secondary"
+            >
+              Админ
+            </span>
+            <span
+              :if={@user.banned}
+              class="rounded-full bg-urgency px-2 py-1 text-[11px] font-semibold text-white"
+            >
+              Заблокирован
+            </span>
+          </div>
+          <p class="mt-1 text-xs text-secondary"><%= @user.email || "Без email" %></p>
+          <p class="mt-2 text-xs text-muted">
+            Сделок: <%= @user.deal_count || 0 %> · Лотов: <%= @user.listing_count || 0 %>
+          </p>
+        </div>
+
+        <button
+          :if={!@user.banned && @current_user && @current_user.id != @user.id}
+          type="button"
+          phx-click="admin_ban_user"
+          phx-value-user_id={@user.id}
+          class="rounded-full border border-border bg-surface px-3 py-2 text-xs font-medium text-secondary"
+        >
+          Заблокировать
+        </button>
+      </div>
+    </div>
+    """
+  end
+
   attr :message, :any, required: true
   attr :current_user, :any, required: true
 
@@ -3033,6 +3326,16 @@ defmodule FlashiWeb.ShellLive do
       Notifications.following?(socket.assigns.current_user, public_user)
     )
     |> assign(:public_user_follower_count, Notifications.follower_count(public_user))
+  end
+
+  defp refresh_admin_dashboard(socket) do
+    dashboard = Admin.dashboard()
+
+    assign(socket,
+      admin_stats: dashboard.stats,
+      admin_moderation_queue: dashboard.moderation_queue,
+      admin_recent_users: dashboard.recent_users
+    )
   end
 
   defp owner_listing(socket) do

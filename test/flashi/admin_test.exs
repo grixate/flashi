@@ -1,0 +1,89 @@
+defmodule Flashi.AdminTest do
+  use Flashi.DataCase, async: false
+
+  alias Flashi.Admin
+  alias Flashi.Accounts.User
+  alias Flashi.Catalog.Category
+  alias Flashi.Catalog.Listing
+  alias Flashi.Repo
+
+  test "approve_listing activates a queued listing" do
+    admin = user_fixture(%{role: :admin, email: "admin-approve@example.com"})
+    seller = user_fixture(%{email: "admin-approve-seller@example.com"})
+    category = category_fixture()
+
+    listing =
+      pending_listing_fixture(seller, category, %{
+        title: "Queued Listing",
+        status: :pending_moderation
+      })
+
+    assert {:ok, updated_listing} = Admin.approve_listing(listing.id, admin)
+    assert updated_listing.status == :active
+    assert updated_listing.approved_at
+    assert updated_listing.expires_at
+  end
+
+  test "ban_user blocks the account and removes their listings" do
+    admin = user_fixture(%{role: :admin, email: "admin-ban@example.com"})
+    seller = user_fixture(%{email: "admin-ban-seller@example.com"})
+    category = category_fixture()
+
+    listing =
+      pending_listing_fixture(seller, category, %{
+        title: "Seller Listing",
+        status: :active
+      })
+
+    assert {:ok, banned_user} = Admin.ban_user(seller.id, admin)
+    assert banned_user.banned
+    assert Repo.get!(Listing, listing.id).status == :removed
+  end
+
+  defp user_fixture(attrs) do
+    unique = System.unique_integer([:positive])
+
+    base_attrs = %{
+      email: "admin-user-#{unique}@example.com",
+      display_name: "Admin User #{unique}",
+      city: "moscow"
+    }
+
+    %User{}
+    |> User.changeset(Map.merge(base_attrs, attrs))
+    |> Repo.insert!()
+  end
+
+  defp category_fixture do
+    unique = System.unique_integer([:positive])
+
+    %Category{}
+    |> Category.changeset(%{
+      name: "Admin Category #{unique}",
+      slug: "admin-category-#{unique}",
+      icon: "🧪",
+      sort_order: unique
+    })
+    |> Repo.insert!()
+  end
+
+  defp pending_listing_fixture(user, category, attrs) do
+    unique = System.unique_integer([:positive])
+
+    base_attrs = %{
+      user_id: user.id,
+      category_id: category.id,
+      title: "Admin Listing #{unique}",
+      description: "Тестовая карточка для админки",
+      price: 15_000,
+      price_type: :fixed,
+      condition: :like_new,
+      city: "moscow",
+      status: :pending_moderation
+    }
+
+    %Listing{}
+    |> Listing.changeset(Map.merge(base_attrs, attrs))
+    |> Repo.insert!()
+  end
+end

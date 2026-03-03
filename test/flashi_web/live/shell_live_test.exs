@@ -67,6 +67,34 @@ defmodule FlashiWeb.ShellLiveTest do
     assert html =~ "DJI Osmo Pocket 3"
   end
 
+  test "admin can review the moderation queue and block users", %{conn: conn} do
+    admin =
+      user_fixture(%{email: "admin-live@example.com", display_name: "Admin Live", role: :admin})
+
+    seller = user_fixture(%{email: "admin-seller@example.com", display_name: "Admin Seller"})
+    category = category_fixture()
+
+    pending_listing =
+      pending_listing_fixture(seller, category, %{
+        title: "Admin Queue Item",
+        status: :pending_moderation
+      })
+
+    conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(admin)
+
+    {:ok, view, html} = live(conn, ~p"/admin")
+
+    assert html =~ "Ручная модерация"
+    assert html =~ "Admin Queue Item"
+    assert html =~ "Последние аккаунты"
+
+    render_click(view, "admin_approve_listing", %{"listing_id" => pending_listing.id})
+    assert Catalog.get_listing!(pending_listing.id).status == :active
+
+    render_click(view, "admin_ban_user", %{"user_id" => seller.id})
+    assert Accounts.get_user(seller.id).banned
+  end
+
   test "buyer can open a chat from an active listing", %{conn: conn} do
     seller = user_fixture(%{email: "seller-live-chat@example.com", display_name: "Seller Live"})
     buyer = user_fixture(%{email: "buyer-live-chat@example.com", display_name: "Buyer Live"})
@@ -1020,6 +1048,26 @@ defmodule FlashiWeb.ShellLiveTest do
       icon: "📦",
       sort_order: unique
     })
+    |> Repo.insert!()
+  end
+
+  defp pending_listing_fixture(user, category, attrs) do
+    unique = System.unique_integer([:positive])
+
+    base_attrs = %{
+      user_id: user.id,
+      category_id: category.id,
+      title: "Pending Listing #{unique}",
+      description: "Листинг ждёт ручной проверки",
+      price: 12_000,
+      price_type: :fixed,
+      condition: :like_new,
+      city: "moscow",
+      status: :pending_moderation
+    }
+
+    %Catalog.Listing{}
+    |> Catalog.Listing.changeset(Map.merge(base_attrs, attrs))
     |> Repo.insert!()
   end
 end
