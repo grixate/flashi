@@ -7,6 +7,7 @@ defmodule Flashi.Moderation do
   import Ecto.Query, warn: false
 
   alias Flashi.Accounts.User
+  alias Flashi.Analytics
   alias Flashi.Catalog.Listing
   alias Flashi.Moderation.{Appeal, Report}
   alias Flashi.Repo
@@ -135,6 +136,13 @@ defmodule Flashi.Moderation do
           })
           |> Repo.update()
 
+        _ =
+          log_audit_event(admin, "admin_appeal_approved", %{
+            "appeal_id" => updated_appeal.id,
+            "listing_id" => updated_appeal.listing_id,
+            "subject_user_id" => updated_appeal.user_id
+          })
+
         Repo.preload(updated_appeal, [:listing, :user, :resolved_by_admin])
       end)
       |> case do
@@ -161,6 +169,13 @@ defmodule Flashi.Moderation do
       |> Repo.update()
       |> case do
         {:ok, updated_appeal} ->
+          _ =
+            log_audit_event(admin, "admin_appeal_rejected", %{
+              "appeal_id" => updated_appeal.id,
+              "listing_id" => updated_appeal.listing_id,
+              "subject_user_id" => updated_appeal.user_id
+            })
+
           {:ok, Repo.preload(updated_appeal, [:listing, :user, :resolved_by_admin])}
 
         {:error, changeset} ->
@@ -184,6 +199,13 @@ defmodule Flashi.Moderation do
       |> Repo.update()
       |> case do
         {:ok, updated_report} ->
+          _ =
+            log_audit_event(admin, report_audit_event_type(status), %{
+              "report_id" => updated_report.id,
+              "listing_id" => updated_report.listing_id,
+              "subject_user_id" => updated_report.target_user_id
+            })
+
           {:ok,
            Repo.preload(updated_report, [:listing, :reporter, :target_user, :resolved_by_admin])}
 
@@ -217,5 +239,12 @@ defmodule Flashi.Moderation do
       :error ->
         nil
     end
+  end
+
+  defp report_audit_event_type(:resolved), do: "admin_report_resolved"
+  defp report_audit_event_type(:dismissed), do: "admin_report_dismissed"
+
+  defp log_audit_event(admin, event_type, properties) do
+    Analytics.track_event(admin, event_type, properties)
   end
 end

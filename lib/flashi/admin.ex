@@ -8,6 +8,7 @@ defmodule Flashi.Admin do
 
   alias Flashi.Accounts
   alias Flashi.Accounts.User
+  alias Flashi.Analytics
   alias Flashi.Catalog.Listing
   alias Flashi.Notifications
   alias Flashi.Repo
@@ -16,12 +17,14 @@ defmodule Flashi.Admin do
   @moderation_statuses [:pending_moderation, :flagged]
 
   @spec dashboard() :: %{
+          audit_events: [Flashi.Analytics.Event.t()],
           stats: map(),
           moderation_queue: [Listing.t()],
           recent_users: [User.t()]
         }
   def dashboard do
     %{
+      audit_events: Analytics.list_admin_audit_events(),
       stats: %{
         pending_count: count_listings_by_status(:pending_moderation),
         flagged_count: count_listings_by_status(:flagged),
@@ -55,9 +58,10 @@ defmodule Flashi.Admin do
   @spec approve_listing(Ecto.UUID.t(), User.t()) ::
           {:ok, Listing.t()}
           | {:error, :forbidden | :not_found | :invalid_status | Ecto.Changeset.t()}
-  def approve_listing(listing_id, %User{role: :admin}) do
+  def approve_listing(listing_id, %User{role: :admin} = admin) do
     with %Listing{} = listing <- get_listing_for_admin(listing_id),
          true <- listing.status in @moderation_statuses do
+      previous_status = listing.status
       now = DateTime.utc_now()
 
       listing
@@ -70,6 +74,14 @@ defmodule Flashi.Admin do
       |> Repo.update()
       |> case do
         {:ok, updated_listing} ->
+          _ =
+            log_audit_event(admin, "admin_listing_approved", %{
+              "listing_id" => updated_listing.id,
+              "previous_status" => previous_status,
+              "new_status" => updated_listing.status,
+              "subject_user_id" => updated_listing.user_id
+            })
+
           _ = Notifications.notify_listing_approved(updated_listing)
           {:ok, Repo.preload(updated_listing, [:user, :category])}
 
@@ -86,8 +98,10 @@ defmodule Flashi.Admin do
 
   @spec flag_listing(Ecto.UUID.t(), User.t()) ::
           {:ok, Listing.t()} | {:error, :forbidden | :not_found | Ecto.Changeset.t()}
-  def flag_listing(listing_id, %User{role: :admin}) do
+  def flag_listing(listing_id, %User{role: :admin} = admin) do
     with %Listing{} = listing <- get_listing_for_admin(listing_id) do
+      previous_status = listing.status
+
       listing
       |> change(%{
         status: :flagged,
@@ -96,6 +110,14 @@ defmodule Flashi.Admin do
       |> Repo.update()
       |> case do
         {:ok, updated_listing} ->
+          _ =
+            log_audit_event(admin, "admin_listing_flagged", %{
+              "listing_id" => updated_listing.id,
+              "previous_status" => previous_status,
+              "new_status" => updated_listing.status,
+              "subject_user_id" => updated_listing.user_id
+            })
+
           _ = Notifications.notify_listing_flagged(updated_listing)
           {:ok, Repo.preload(updated_listing, [:user, :category])}
 
@@ -111,8 +133,10 @@ defmodule Flashi.Admin do
 
   @spec remove_listing(Ecto.UUID.t(), User.t()) ::
           {:ok, Listing.t()} | {:error, :forbidden | :not_found | Ecto.Changeset.t()}
-  def remove_listing(listing_id, %User{role: :admin}) do
+  def remove_listing(listing_id, %User{role: :admin} = admin) do
     with %Listing{} = listing <- get_listing_for_admin(listing_id) do
+      previous_status = listing.status
+
       listing
       |> change(%{
         status: :removed,
@@ -120,8 +144,19 @@ defmodule Flashi.Admin do
       })
       |> Repo.update()
       |> case do
-        {:ok, updated_listing} -> {:ok, Repo.preload(updated_listing, [:user, :category])}
-        {:error, changeset} -> {:error, changeset}
+        {:ok, updated_listing} ->
+          _ =
+            log_audit_event(admin, "admin_listing_removed", %{
+              "listing_id" => updated_listing.id,
+              "previous_status" => previous_status,
+              "new_status" => updated_listing.status,
+              "subject_user_id" => updated_listing.user_id
+            })
+
+          {:ok, Repo.preload(updated_listing, [:user, :category])}
+
+        {:error, changeset} ->
+          {:error, changeset}
       end
     else
       nil -> {:error, :not_found}
@@ -133,7 +168,7 @@ defmodule Flashi.Admin do
   @spec ban_user(Ecto.UUID.t(), User.t()) ::
           {:ok, User.t()}
           | {:error, :forbidden | :not_found | :cannot_ban_self | Ecto.Changeset.t()}
-  def ban_user(user_id, %User{role: :admin, id: admin_id}) do
+  def ban_user(user_id, %User{role: :admin, id: admin_id} = admin) do
     with %User{} = user <- Accounts.get_user(user_id),
          false <- user.id == admin_id do
       Repo.transaction(fn ->
@@ -146,6 +181,11 @@ defmodule Flashi.Admin do
           where: listing.user_id == ^banned_user.id and listing.status != :removed
         )
         |> Repo.update_all(set: [status: :removed, updated_at: DateTime.utc_now()])
+
+        _ =
+          log_audit_event(admin, "admin_user_banned", %{
+            "subject_user_id" => banned_user.id
+          })
 
         banned_user
       end)
@@ -195,5 +235,9 @@ defmodule Flashi.Admin do
       "source" => "admin_console",
       "reviewed_at" => DateTime.utc_now()
     })
+  end
+
+  defp log_audit_event(admin, event_type, properties) do
+    Analytics.track_event(admin, event_type, properties)
   end
 end

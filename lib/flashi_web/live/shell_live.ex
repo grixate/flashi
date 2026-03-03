@@ -72,6 +72,7 @@ defmodule FlashiWeb.ShellLive do
 
     {:ok,
      assign(socket,
+       admin_audit_events: [],
        admin_moderation_queue: [],
        admin_appeals: [],
        admin_recent_users: [],
@@ -135,6 +136,7 @@ defmodule FlashiWeb.ShellLive do
 
           {%{
              admin_appeals: Moderation.open_appeals(),
+             admin_audit_events: dashboard.audit_events,
              admin_stats: dashboard.stats,
              admin_moderation_queue: dashboard.moderation_queue,
              admin_recent_users: dashboard.recent_users,
@@ -1932,6 +1934,24 @@ defmodule FlashiWeb.ShellLive do
             <% end %>
           </div>
 
+          <div id="admin-audit" class="rounded-[32px] border border-border bg-surface p-5">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <p class="text-xs uppercase tracking-[0.22em] text-muted">Аудит</p>
+                <h2 class="mt-2 text-lg font-semibold text-primary">Последние действия</h2>
+              </div>
+              <span class="text-xs text-muted"><%= length(@admin_audit_events) %></span>
+            </div>
+
+            <%= if @admin_audit_events == [] do %>
+              <p class="mt-4 text-sm text-secondary">Пока нет действий для журнала.</p>
+            <% else %>
+              <div class="mt-4 space-y-3">
+                <.admin_audit_row :for={event <- @admin_audit_events} event={event} />
+              </div>
+            <% end %>
+          </div>
+
           <div id="admin-users" class="rounded-[32px] border border-border bg-surface p-5">
             <div class="flex items-center justify-between gap-3">
               <div>
@@ -3257,6 +3277,27 @@ defmodule FlashiWeb.ShellLive do
     """
   end
 
+  attr :event, :any, required: true
+
+  defp admin_audit_row(assigns) do
+    ~H"""
+    <div class="rounded-[24px] border border-border bg-elevated p-4">
+      <div class="flex items-center justify-between gap-3">
+        <div>
+          <p class="text-sm font-semibold text-primary">
+            <%= admin_audit_label(@event.event_type) %>
+          </p>
+          <p class="mt-1 text-xs text-secondary">
+            <%= (@event.user && (@event.user.display_name || @event.user.email)) || "Система" %>
+          </p>
+        </div>
+        <span class="text-[11px] text-muted"><%= chat_timestamp(@event.inserted_at) %></span>
+      </div>
+      <p class="mt-3 text-sm leading-6 text-secondary"><%= admin_audit_details(@event) %></p>
+    </div>
+    """
+  end
+
   attr :user, :any, required: true
   attr :current_user, :any, required: true
 
@@ -3694,6 +3735,7 @@ defmodule FlashiWeb.ShellLive do
 
     assign(socket,
       admin_appeals: Moderation.open_appeals(),
+      admin_audit_events: dashboard.audit_events,
       admin_stats: dashboard.stats,
       admin_moderation_queue: dashboard.moderation_queue,
       admin_recent_users: dashboard.recent_users,
@@ -4393,6 +4435,41 @@ defmodule FlashiWeb.ShellLive do
   defp report_reason_label("offensive"), do: "Оскорбительный контент"
   defp report_reason_label("other"), do: "Другое"
   defp report_reason_label(_reason), do: "Жалоба"
+
+  defp admin_audit_label("admin_listing_approved"), do: "Лот одобрен"
+  defp admin_audit_label("admin_listing_flagged"), do: "Лот помечен"
+  defp admin_audit_label("admin_listing_removed"), do: "Лот снят"
+  defp admin_audit_label("admin_user_banned"), do: "Пользователь заблокирован"
+  defp admin_audit_label("admin_report_resolved"), do: "Жалоба закрыта"
+  defp admin_audit_label("admin_report_dismissed"), do: "Жалоба отклонена"
+  defp admin_audit_label("admin_appeal_approved"), do: "Апелляция одобрена"
+  defp admin_audit_label("admin_appeal_rejected"), do: "Апелляция отклонена"
+  defp admin_audit_label(_event_type), do: "Админ-действие"
+
+  defp admin_audit_details(%{event_type: event_type, properties: properties})
+       when is_map(properties) do
+    listing_id = Map.get(properties, "listing_id")
+    report_id = Map.get(properties, "report_id")
+    appeal_id = Map.get(properties, "appeal_id")
+    subject_user_id = Map.get(properties, "subject_user_id")
+
+    details =
+      case event_type do
+        "admin_listing_approved" -> "Лот #{listing_id} переведён в активные."
+        "admin_listing_flagged" -> "Лот #{listing_id} отправлен на ручную проверку."
+        "admin_listing_removed" -> "Лот #{listing_id} снят с публикации."
+        "admin_user_banned" -> "Аккаунт #{subject_user_id} заблокирован."
+        "admin_report_resolved" -> "Жалоба #{report_id} по лоту #{listing_id} закрыта."
+        "admin_report_dismissed" -> "Жалоба #{report_id} по лоту #{listing_id} отклонена."
+        "admin_appeal_approved" -> "Апелляция #{appeal_id} вернула лот #{listing_id} в ленту."
+        "admin_appeal_rejected" -> "Апелляция #{appeal_id} по лоту #{listing_id} отклонена."
+        _ -> "Событие зафиксировано в журнале админки."
+      end
+
+    String.replace(details, "nil", "—")
+  end
+
+  defp admin_audit_details(_event), do: "Событие зафиксировано в журнале админки."
 
   defp notification_action_copy(%{type: :deal_pending_confirmation}, _current_user),
     do: "Подтвердите сделку в чате."

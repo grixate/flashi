@@ -2,6 +2,7 @@ defmodule Flashi.ModerationTest do
   use Flashi.DataCase, async: false
 
   alias Flashi.Accounts.User
+  alias Flashi.Analytics
   alias Flashi.Catalog.Category
   alias Flashi.Catalog.Listing
   alias Flashi.Moderation
@@ -37,6 +38,11 @@ defmodule Flashi.ModerationTest do
     assert {:ok, approved_appeal} = Moderation.approve_appeal(appeal.id, admin)
     assert approved_appeal.status == :approved
     assert Repo.get!(Listing, listing.id).status == :active
+
+    assert Enum.any?(
+             Analytics.list_admin_audit_events(),
+             &(&1.event_type == "admin_appeal_approved")
+           )
   end
 
   defp user_fixture(attrs) do

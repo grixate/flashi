@@ -111,6 +111,7 @@ defmodule FlashiWeb.ShellLiveTest do
     assert html =~ "Последние аккаунты"
     assert html =~ "Открытые репорты"
     assert html =~ "Открытые обращения"
+    assert html =~ "Последние действия"
 
     render_click(view, "admin_approve_listing", %{"listing_id" => pending_listing.id})
     assert Catalog.get_listing!(pending_listing.id).status == :active
@@ -125,6 +126,9 @@ defmodule FlashiWeb.ShellLiveTest do
 
     render_click(view, "admin_ban_user", %{"user_id" => seller.id})
     assert Accounts.get_user(seller.id).banned
+
+    refreshed_html = render(view)
+    assert refreshed_html =~ "Пользователь заблокирован"
   end
 
   test "user can report a listing and seller can submit an appeal", %{conn: conn} do

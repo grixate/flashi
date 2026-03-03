@@ -3,6 +3,7 @@ defmodule Flashi.AdminTest do
 
   alias Flashi.Admin
   alias Flashi.Accounts.User
+  alias Flashi.Analytics
   alias Flashi.Catalog.Category
   alias Flashi.Catalog.Listing
   alias Flashi.Repo
@@ -22,6 +23,11 @@ defmodule Flashi.AdminTest do
     assert updated_listing.status == :active
     assert updated_listing.approved_at
     assert updated_listing.expires_at
+
+    assert Enum.any?(
+             Analytics.list_admin_audit_events(),
+             &(&1.event_type == "admin_listing_approved")
+           )
   end
 
   test "ban_user blocks the account and removes their listings" do
@@ -38,6 +44,7 @@ defmodule Flashi.AdminTest do
     assert {:ok, banned_user} = Admin.ban_user(seller.id, admin)
     assert banned_user.banned
     assert Repo.get!(Listing, listing.id).status == :removed
+    assert Enum.any?(Analytics.list_admin_audit_events(), &(&1.event_type == "admin_user_banned"))
   end
 
   defp user_fixture(attrs) do
