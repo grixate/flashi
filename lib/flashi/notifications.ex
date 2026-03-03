@@ -337,6 +337,27 @@ defmodule Flashi.Notifications do
     })
   end
 
+  @spec notify_deal_rating_requested(Deal.t()) ::
+          {:ok, Notification.t() | :disabled} | {:error, Ecto.Changeset.t()}
+  def notify_deal_rating_requested(%Deal{} = deal) do
+    seller_name = notification_actor_name(deal.seller)
+
+    create_notification_if_enabled(deal.buyer_id, "deal_updates", %{
+      user_id: deal.buyer_id,
+      actor_user_id: deal.seller_id,
+      type: :deal_rating_requested,
+      title: "Оцените продавца",
+      body:
+        "Сделка по объявлению «#{deal.listing.title}» завершена. Поделитесь впечатлением о продавце #{seller_name} в чате.",
+      data: %{
+        "deal_id" => deal.id,
+        "conversation_id" => deal.conversation_id,
+        "listing_id" => deal.listing_id,
+        "path" => "/chats/#{deal.conversation_id}"
+      }
+    })
+  end
+
   @spec notify_deal_unverified(Deal.t()) ::
           {:ok, Notification.t() | :disabled} | {:error, Ecto.Changeset.t()}
   def notify_deal_unverified(%Deal{} = deal) do

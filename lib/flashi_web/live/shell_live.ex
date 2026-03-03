@@ -2629,6 +2629,7 @@ defmodule FlashiWeb.ShellLive do
         :deal_pending_confirmation,
         :deal_reminder,
         :deal_confirmed,
+        :deal_rating_requested,
         :deal_unverified
       ]
 

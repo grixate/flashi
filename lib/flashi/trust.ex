@@ -147,6 +147,7 @@ defmodule Flashi.Trust do
         |> case do
           {:ok, updated_deal} ->
             _ = Notifications.notify_deal_confirmed(updated_deal)
+            enqueue_deal_rating_prompt(updated_deal)
             {:ok, updated_deal}
 
           {:error, %Ecto.Changeset{}} ->
@@ -185,6 +186,7 @@ defmodule Flashi.Trust do
         |> case do
           {:ok, updated_deal} ->
             _ = Notifications.notify_deal_unverified(updated_deal)
+            enqueue_deal_rating_prompt(updated_deal)
             {:ok, updated_deal}
 
           {:error, %Ecto.Changeset{}} ->
@@ -292,6 +294,24 @@ defmodule Flashi.Trust do
     else
       %{deal_id: deal.id}
       |> Flashi.Workers.RemindPendingDeal.new(scheduled_at: scheduled_at)
+      |> Oban.insert()
+    end
+
+    :ok
+  end
+
+  defp enqueue_deal_rating_prompt(%Deal{} = deal) do
+    scheduled_at =
+      deal.confirmed_at
+      |> Kernel.||(deal.updated_at)
+      |> Kernel.||(DateTime.utc_now())
+      |> DateTime.add(30 * 60, :second)
+
+    if inline_oban_testing?() and DateTime.compare(scheduled_at, DateTime.utc_now()) == :gt do
+      :ok
+    else
+      %{deal_id: deal.id}
+      |> Flashi.Workers.PromptDealRating.new(scheduled_at: scheduled_at)
       |> Oban.insert()
     end
 

@@ -145,6 +145,15 @@ defmodule Flashi.NotificationsTest do
 
     assert hd(Notifications.list_notifications(seller)).type == :deal_confirmed
 
+    Notifications.mark_all_read(buyer)
+
+    assert :ok =
+             Flashi.Workers.PromptDealRating.perform(%Oban.Job{
+               args: %{"deal_id" => confirmed_deal.id}
+             })
+
+    assert hd(Notifications.list_notifications(buyer)).type == :deal_rating_requested
+
     {:ok, listing_two} =
       Catalog.create_listing(seller, %{
         "category_id" => category.id,
@@ -321,6 +330,27 @@ defmodule Flashi.NotificationsTest do
     refute Enum.any?(
              Notifications.list_notifications(muted_buyer),
              &(&1.type == :deal_reminder)
+           )
+
+    closed_listing = listing_fixture(seller, category)
+
+    assert {:ok, closed_conversation} = Messaging.flash_interest(closed_listing, muted_buyer)
+    assert {:ok, closed_deal} = Trust.mark_listing_sold(closed_conversation, seller)
+    assert {:ok, confirmed_closed_deal} = Trust.confirm_deal(closed_deal, muted_buyer)
+
+    refute Enum.any?(
+             Notifications.list_notifications(muted_buyer),
+             &(&1.type == :deal_confirmed)
+           )
+
+    assert :ok =
+             Flashi.Workers.PromptDealRating.perform(%Oban.Job{
+               args: %{"deal_id" => confirmed_closed_deal.id}
+             })
+
+    refute Enum.any?(
+             Notifications.list_notifications(muted_buyer),
+             &(&1.type == :deal_rating_requested)
            )
   end
 

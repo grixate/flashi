@@ -609,6 +609,57 @@ defmodule FlashiWeb.ShellLiveTest do
     refute filtered_html =~ "Объявление одобрено"
   end
 
+  test "buyer sees automatic rating prompt in notifications", %{conn: conn} do
+    seller =
+      user_fixture(%{
+        email: "notifications-rating-seller@example.com",
+        display_name: "Notifications Rating Seller"
+      })
+
+    buyer =
+      user_fixture(%{
+        email: "notifications-rating-buyer@example.com",
+        display_name: "Notifications Rating Buyer"
+      })
+
+    category = category_fixture()
+
+    {:ok, listing} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "Bose QuietComfort Ultra",
+        "description" => "Наушники в идеальном состоянии",
+        "price" => "28000",
+        "price_type" => "fixed",
+        "condition" => "like_new",
+        "city" => "moscow"
+      })
+
+    assert {:ok, conversation} = Messaging.flash_interest(Catalog.get_listing!(listing.id), buyer)
+
+    seller_conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(seller)
+    buyer_conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(buyer)
+
+    {:ok, seller_view, _html} = live(seller_conn, ~p"/chats/#{conversation.id}")
+    render_click(seller_view, "mark_listing_sold")
+
+    {:ok, buyer_view, _html} = live(buyer_conn, ~p"/chats/#{conversation.id}")
+    render_click(buyer_view, "confirm_deal")
+
+    [deal] = Trust.list_user_deals(buyer)
+    assert :ok = Flashi.Workers.PromptDealRating.perform(%Oban.Job{args: %{"deal_id" => deal.id}})
+
+    {:ok, view, html} = live(buyer_conn, ~p"/notifications")
+
+    assert html =~ "Оцените продавца"
+
+    render_click(view, "set_notification_filter", %{"filter" => "deals"})
+
+    filtered_html = render(view)
+    assert filtered_html =~ "Оцените продавца"
+    refute filtered_html =~ "Объявление одобрено"
+  end
+
   defp user_fixture(attrs \\ %{}) do
     unique = System.unique_integer([:positive])
 

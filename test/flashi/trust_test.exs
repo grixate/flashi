@@ -241,6 +241,38 @@ defmodule Flashi.TrustTest do
     assert hd(Notifications.list_notifications(buyer)).type == :deal_reminder
   end
 
+  test "scheduled rating prompt worker nudges the buyer after deal close" do
+    seller = user_fixture(%{email: "trust-rating-prompt-seller@example.com"})
+    buyer = user_fixture(%{email: "trust-rating-prompt-buyer@example.com"})
+    category = category_fixture()
+
+    {:ok, listing} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "DJI Mic 2",
+        "description" => "Два передатчика и кейс",
+        "price" => "24000",
+        "price_type" => "fixed",
+        "condition" => "like_new",
+        "city" => "moscow"
+      })
+
+    listing = Catalog.get_listing!(listing.id)
+
+    assert {:ok, conversation} = Messaging.flash_interest(listing, buyer)
+    assert {:ok, deal} = Trust.mark_listing_sold(conversation, seller)
+    Notifications.mark_all_read(buyer)
+    assert {:ok, confirmed_deal} = Trust.confirm_deal(deal, buyer)
+    Notifications.mark_all_read(buyer)
+
+    assert :ok =
+             Flashi.Workers.PromptDealRating.perform(%Oban.Job{
+               args: %{"deal_id" => confirmed_deal.id}
+             })
+
+    assert hd(Notifications.list_notifications(buyer)).type == :deal_rating_requested
+  end
+
   defp user_fixture(attrs) do
     unique = System.unique_integer([:positive])
 

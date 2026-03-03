@@ -48,6 +48,32 @@ defmodule Flashi.Workers.RemindPendingDeal do
   end
 end
 
+defmodule Flashi.Workers.PromptDealRating do
+  @moduledoc false
+
+  use Oban.Worker, queue: :notifications, max_attempts: 5
+
+  alias Flashi.{Notifications, Trust}
+
+  @impl Oban.Worker
+  def perform(%Oban.Job{args: %{"deal_id" => deal_id}}) do
+    case Trust.get_deal(deal_id) do
+      nil ->
+        :ok
+
+      %{status: status, buyer_rating: nil} = deal when status in [:confirmed, :unverified] ->
+        case Notifications.notify_deal_rating_requested(deal) do
+          {:ok, :disabled} -> :ok
+          {:ok, _notification} -> :ok
+          {:error, _changeset} -> {:error, :rating_prompt_failed}
+        end
+
+      _deal ->
+        :ok
+    end
+  end
+end
+
 defmodule Flashi.Workers.ExpireListing do
   @moduledoc false
 
