@@ -74,6 +74,7 @@ defmodule FlashiWeb.ShellLive do
      assign(socket,
        categories: Catalog.category_options(),
        conditions: Catalog.condition_options(),
+       deal_rating_options: deal_rating_options(),
        price_types: Catalog.price_type_options(),
        share_targets: Catalog.share_target_options(),
        chat_rows: [],
@@ -89,6 +90,7 @@ defmodule FlashiWeb.ShellLive do
        listings: [],
        listing: nil,
        latest_revision: nil,
+       deal_review_form: empty_deal_review_form(),
        message_form: to_form(message_changeset, as: :message),
        messages: [],
        notifications: [],
@@ -550,6 +552,40 @@ defmodule FlashiWeb.ShellLive do
     end
   end
 
+  def handle_event("submit_deal_review", %{"deal_review" => attrs}, socket) do
+    case socket.assigns do
+      %{current_user: nil} ->
+        {:noreply, redirect(socket, to: ~p"/login")}
+
+      %{current_user: user, conversation_deal: deal, conversation: conversation}
+      when not is_nil(user) and not is_nil(deal) and not is_nil(conversation) ->
+        case Trust.rate_seller(deal, user, attrs) do
+          {:ok, _deal} ->
+            {:noreply,
+             socket
+             |> refresh_chat_thread(conversation.id)
+             |> assign(:deal_review_form, empty_deal_review_form())
+             |> put_flash(:info, "Спасибо. Оценка продавца сохранена.")}
+
+          {:error, :forbidden} ->
+            {:noreply, put_flash(socket, :error, "Только покупатель может оценить продавца.")}
+
+          {:error, :invalid_state} ->
+            {:noreply,
+             put_flash(socket, :error, "Оценка доступна только после завершения сделки.")}
+
+          {:error, %Ecto.Changeset{}} ->
+            {:noreply,
+             socket
+             |> assign(:deal_review_form, deal_review_form(attrs))
+             |> put_flash(:error, "Проверьте оценку и комментарий.")}
+        end
+
+      _ ->
+        {:noreply, put_flash(socket, :error, "Сделка недоступна.")}
+    end
+  end
+
   def handle_event("share_listing", %{"target" => target}, socket) do
     case socket.assigns[:listing] do
       nil ->
@@ -991,6 +1027,21 @@ defmodule FlashiWeb.ShellLive do
             </div>
 
             <div class="mt-5 rounded-[24px] border border-border bg-elevated p-4">
+              <p class="text-xs uppercase tracking-[0.18em] text-muted">Продавец</p>
+              <div class="mt-3 flex items-center justify-between gap-3">
+                <.link
+                  navigate={~p"/users/#{@listing.user_id}"}
+                  class="text-sm font-medium text-primary"
+                >
+                  <%= @listing.user.display_name %>
+                </.link>
+                <span class="text-xs text-secondary">
+                  <%= seller_reputation_copy(@listing.user) || "Новый продавец" %>
+                </span>
+              </div>
+            </div>
+
+            <div class="mt-5 rounded-[24px] border border-border bg-elevated p-4">
               <p class="text-sm leading-6 text-secondary whitespace-pre-line">
                 <%= @listing.description %>
               </p>
@@ -1315,6 +1366,15 @@ defmodule FlashiWeb.ShellLive do
               <p class="mt-1 text-xs text-secondary">
                 <%= deal_timing_copy(@conversation_deal) %>
               </p>
+              <p :if={deal_rating_copy(@conversation_deal)} class="mt-2 text-xs text-secondary">
+                <%= deal_rating_copy(@conversation_deal) %>
+              </p>
+              <p
+                :if={@conversation && seller_reputation_copy(@conversation.seller)}
+                class="mt-1 text-xs text-muted"
+              >
+                Рейтинг продавца: <%= seller_reputation_copy(@conversation.seller) %>
+              </p>
             </div>
 
             <div class="mt-4 flex flex-wrap gap-3">
@@ -1345,6 +1405,29 @@ defmodule FlashiWeb.ShellLive do
                 Закрыть без подтверждения
               </button>
             </div>
+
+            <.form
+              :if={can_rate_seller?(@conversation_deal, @current_user)}
+              for={@deal_review_form}
+              phx-submit="submit_deal_review"
+              class="mt-4 space-y-3"
+            >
+              <.input
+                field={@deal_review_form[:buyer_rating]}
+                type="select"
+                label="Оценка продавца"
+                options={@deal_rating_options}
+              />
+              <.input
+                field={@deal_review_form[:buyer_review]}
+                type="textarea"
+                label="Комментарий"
+                placeholder="Для оценки ниже 3 звёзд комментарий обязателен"
+              />
+              <button type="submit" class="sunrise-button w-full px-4 py-3">
+                Сохранить оценку
+              </button>
+            </.form>
           </div>
 
           <div class="rounded-[32px] border border-border bg-surface p-5">
@@ -1452,6 +1535,9 @@ defmodule FlashiWeb.ShellLive do
                     <%= deal_party_label(deal, @current_user) %>
                   </p>
                   <p class="mt-1 text-xs text-muted"><%= deal_timing_copy(deal) %></p>
+                  <p :if={deal_rating_copy(deal)} class="mt-2 text-xs text-secondary">
+                    <%= deal_rating_copy(deal) %>
+                  </p>
                 </div>
               </div>
             <% end %>
@@ -1807,6 +1893,9 @@ defmodule FlashiWeb.ShellLive do
         <div>
           <p class="text-sm font-semibold text-primary"><%= @listing.title %></p>
           <p class="mt-1 text-xs text-secondary"><%= Catalog.location_label(@listing) %></p>
+          <p :if={seller_reputation_copy(@listing.user)} class="mt-2 text-xs text-secondary">
+            <%= seller_reputation_copy(@listing.user) %>
+          </p>
         </div>
         <p class="text-sm font-semibold text-primary">
           <%= Catalog.format_price(@listing.price, @listing.price_type) %>
@@ -2091,6 +2180,7 @@ defmodule FlashiWeb.ShellLive do
           conversation_listing_status: nil,
           conversation_title: nil,
           conversations: [],
+          deal_review_form: empty_deal_review_form(),
           message_form: empty_message_form(),
           messages: []
         }
@@ -2107,6 +2197,7 @@ defmodule FlashiWeb.ShellLive do
           conversation_listing_status: listing_status_copy(conversation.listing.status),
           conversation_title: conversation.listing.title,
           conversations: conversations,
+          deal_review_form: empty_deal_review_form(),
           message_form: empty_message_form(),
           messages: Messaging.list_messages(conversation)
         }
@@ -2136,6 +2227,19 @@ defmodule FlashiWeb.ShellLive do
     %Message{}
     |> Messaging.change_message(%{})
     |> to_form(as: :message)
+  end
+
+  defp empty_deal_review_form do
+    deal_review_form(%{"buyer_rating" => "", "buyer_review" => ""})
+  end
+
+  defp deal_review_form(attrs) when is_map(attrs) do
+    normalized_attrs =
+      Enum.into(attrs, %{}, fn {key, value} ->
+        {to_string(key), value}
+      end)
+
+    to_form(normalized_attrs, as: :deal_review)
   end
 
   defp message_form_attrs(socket, attrs) do
@@ -2238,6 +2342,11 @@ defmodule FlashiWeb.ShellLive do
 
   defp deal_timing_copy(_deal), do: "Статус сделки обновится после следующего шага."
 
+  defp deal_rating_copy(%{buyer_rating: rating}) when is_integer(rating),
+    do: "Оценка продавцу: #{rating} ★"
+
+  defp deal_rating_copy(_deal), do: nil
+
   defp can_mark_deal_sold?(conversation, nil, current_user)
        when not is_nil(conversation) and not is_nil(current_user),
        do: conversation.seller_id == current_user.id and conversation.listing.status == :active
@@ -2258,6 +2367,22 @@ defmodule FlashiWeb.ShellLive do
        do: seller_id == current_user.id
 
   defp can_finalize_unverified_deal?(_deal, _current_user), do: false
+
+  defp can_rate_seller?(%{status: status, buyer_id: buyer_id, buyer_rating: nil}, current_user)
+       when not is_nil(current_user),
+       do: status in [:confirmed, :unverified] and buyer_id == current_user.id
+
+  defp can_rate_seller?(_deal, _current_user), do: false
+
+  defp seller_reputation_copy(nil), do: nil
+  defp seller_reputation_copy(%{average_rating: nil}), do: nil
+
+  defp seller_reputation_copy(%{average_rating: average_rating, verified_deal_count: deal_count}),
+    do: "#{average_rating} ★ · #{deal_count} сделок"
+
+  defp deal_rating_options do
+    Enum.map(5..1//-1, &{"#{&1} ★", &1})
+  end
 
   defp notification_path(%{data: %{"path" => path}}) when is_binary(path), do: path
   defp notification_path(_notification), do: nil

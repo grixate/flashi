@@ -423,6 +423,48 @@ defmodule FlashiWeb.ShellLiveTest do
     assert deal.status == :unverified
   end
 
+  test "buyer can rate the seller after confirming a deal", %{conn: conn} do
+    seller = user_fixture(%{email: "deal-rated-seller@example.com", display_name: "Rated Seller"})
+    buyer = user_fixture(%{email: "deal-rated-buyer@example.com", display_name: "Rated Buyer"})
+    category = category_fixture()
+
+    {:ok, listing} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "PlayStation Portal",
+        "description" => "Как новый, полный комплект",
+        "price" => "18000",
+        "price_type" => "fixed",
+        "condition" => "like_new",
+        "city" => "moscow"
+      })
+
+    assert {:ok, conversation} = Messaging.flash_interest(Catalog.get_listing!(listing.id), buyer)
+
+    seller_conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(seller)
+    buyer_conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(buyer)
+
+    {:ok, seller_view, _html} = live(seller_conn, ~p"/chats/#{conversation.id}")
+    render_click(seller_view, "mark_listing_sold")
+
+    {:ok, buyer_view, _html} = live(buyer_conn, ~p"/chats/#{conversation.id}")
+    render_click(buyer_view, "confirm_deal")
+
+    confirmed_html = render(buyer_view)
+    assert confirmed_html =~ "Оценка продавца"
+
+    render_submit(buyer_view, "submit_deal_review", %{
+      "deal_review" => %{
+        "buyer_rating" => "5",
+        "buyer_review" => "Отличный продавец"
+      }
+    })
+
+    rated_html = render(buyer_view)
+    assert rated_html =~ "Оценка продавцу: 5 ★"
+    refute rated_html =~ "Сохранить оценку"
+  end
+
   defp user_fixture(attrs \\ %{}) do
     unique = System.unique_integer([:positive])
 

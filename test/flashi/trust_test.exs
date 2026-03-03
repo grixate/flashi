@@ -80,6 +80,72 @@ defmodule Flashi.TrustTest do
     assert buyer_after.verified_deal_count == 0
   end
 
+  test "buyer can rate the seller after a closed deal" do
+    seller = user_fixture(%{email: "trust-rated-seller@example.com"})
+    buyer = user_fixture(%{email: "trust-rated-buyer@example.com"})
+    category = category_fixture()
+
+    {:ok, listing} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "PlayStation Portal",
+        "description" => "С коробкой и зарядкой",
+        "price" => "18000",
+        "price_type" => "fixed",
+        "condition" => "like_new",
+        "city" => "moscow"
+      })
+
+    listing = Catalog.get_listing!(listing.id)
+
+    assert {:ok, conversation} = Messaging.flash_interest(listing, buyer)
+    assert {:ok, deal} = Trust.mark_listing_sold(conversation, seller)
+    assert {:ok, confirmed_deal} = Trust.confirm_deal(deal, buyer)
+
+    assert {:ok, rated_deal} =
+             Trust.rate_seller(confirmed_deal, buyer, %{
+               "buyer_rating" => "5",
+               "buyer_review" => "Всё прошло спокойно и без сюрпризов"
+             })
+
+    assert rated_deal.buyer_rating == 5
+    assert rated_deal.buyer_review == "Всё прошло спокойно и без сюрпризов"
+
+    seller_after = Repo.get!(User, seller.id)
+    assert Decimal.compare(seller_after.average_rating, Decimal.new("5")) == :eq
+  end
+
+  test "low ratings require a buyer comment" do
+    seller = user_fixture(%{email: "trust-low-rating-seller@example.com"})
+    buyer = user_fixture(%{email: "trust-low-rating-buyer@example.com"})
+    category = category_fixture()
+
+    {:ok, listing} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "GoPro Hero 12",
+        "description" => "Камера в отличном состоянии",
+        "price" => "29000",
+        "price_type" => "fixed",
+        "condition" => "like_new",
+        "city" => "moscow"
+      })
+
+    listing = Catalog.get_listing!(listing.id)
+
+    assert {:ok, conversation} = Messaging.flash_interest(listing, buyer)
+    assert {:ok, deal} = Trust.mark_listing_sold(conversation, seller)
+    assert {:ok, unverified_deal} = Trust.finalize_unverified(deal, seller)
+
+    assert {:error, changeset} =
+             Trust.rate_seller(unverified_deal, buyer, %{
+               "buyer_rating" => "2",
+               "buyer_review" => ""
+             })
+
+    assert changeset.errors[:buyer_review]
+  end
+
   defp user_fixture(attrs) do
     unique = System.unique_integer([:positive])
 

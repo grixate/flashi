@@ -127,7 +127,7 @@ defmodule Flashi.Catalog do
     |> where([listing], listing.user_id == ^user.id)
     |> maybe_filter_status(status)
     |> order_by([listing], desc: listing.created_at)
-    |> preload([:category])
+    |> preload([:category, :user])
     |> Repo.all()
   end
 

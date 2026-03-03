@@ -17,6 +17,9 @@ defmodule Flashi.Trust.Deal do
     field :seller_marked_sold_at, :utc_datetime_usec
     field :buyer_confirmed_at, :utc_datetime_usec
     field :confirmed_at, :utc_datetime_usec
+    field :buyer_rating, :integer
+    field :buyer_review, :string
+    field :buyer_rated_at, :utc_datetime_usec
 
     belongs_to :listing, Flashi.Catalog.Listing
     belongs_to :conversation, Flashi.Messaging.Conversation
@@ -27,7 +30,15 @@ defmodule Flashi.Trust.Deal do
   end
 
   @required_fields [:listing_id, :conversation_id, :seller_id, :buyer_id]
-  @optional_fields [:status, :seller_marked_sold_at, :buyer_confirmed_at, :confirmed_at]
+  @optional_fields [
+    :status,
+    :seller_marked_sold_at,
+    :buyer_confirmed_at,
+    :confirmed_at,
+    :buyer_rating,
+    :buyer_review,
+    :buyer_rated_at
+  ]
 
   @spec changeset(struct(), map()) :: Ecto.Changeset.t()
   def changeset(deal, attrs) do

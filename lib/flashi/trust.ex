@@ -3,7 +3,9 @@ defmodule Flashi.Trust do
   Minimal deals and confirmation flow for listing handoff.
   """
 
-  import Ecto.Changeset, only: [change: 2]
+  import Ecto.Changeset,
+    only: [add_error: 3, change: 2, get_field: 2, validate_length: 3, validate_number: 3]
+
   import Ecto.Query, warn: false
 
   alias Flashi.Accounts.User
@@ -164,6 +166,54 @@ defmodule Flashi.Trust do
     end
   end
 
+  @spec rate_seller(Deal.t(), User.t(), map()) ::
+          {:ok, Deal.t()} | {:error, Ecto.Changeset.t() | :forbidden | :invalid_state}
+  def rate_seller(%Deal{} = deal, %User{} = buyer, attrs) do
+    cond do
+      deal.buyer_id != buyer.id ->
+        {:error, :forbidden}
+
+      deal.status not in [:confirmed, :unverified] ->
+        {:error, :invalid_state}
+
+      not is_nil(deal.buyer_rating) ->
+        {:error, :invalid_state}
+
+      true ->
+        now = DateTime.utc_now() |> DateTime.truncate(:microsecond)
+
+        changeset =
+          deal
+          |> change(%{
+            buyer_rating:
+              normalize_rating(Map.get(attrs, "buyer_rating") || Map.get(attrs, :buyer_rating)),
+            buyer_review:
+              normalize_review(Map.get(attrs, "buyer_review") || Map.get(attrs, :buyer_review)),
+            buyer_rated_at: now
+          })
+          |> validate_number(:buyer_rating, greater_than_or_equal_to: 1, less_than_or_equal_to: 5)
+          |> validate_length(:buyer_review, max: 500)
+          |> require_low_rating_reason()
+
+        if changeset.valid? do
+          Repo.transaction(fn ->
+            with {:ok, updated_deal} <- Repo.update(changeset) do
+              refresh_seller_average_rating(updated_deal.seller_id)
+              get_deal!(updated_deal.id)
+            else
+              {:error, %Ecto.Changeset{} = failed_changeset} -> Repo.rollback(failed_changeset)
+            end
+          end)
+          |> case do
+            {:ok, updated_deal} -> {:ok, updated_deal}
+            {:error, %Ecto.Changeset{} = failed_changeset} -> {:error, failed_changeset}
+          end
+        else
+          {:error, %{changeset | action: :validate}}
+        end
+    end
+  end
+
   defp increment_verified_deal_counts(user_id) do
     User
     |> where([user], user.id == ^user_id)
@@ -175,6 +225,49 @@ defmodule Flashi.Trust do
     |> where([user], user.id == ^user_id)
     |> Repo.update_all(inc: [deal_count: 1])
   end
+
+  defp refresh_seller_average_rating(seller_id) do
+    average_rating =
+      Deal
+      |> where([deal], deal.seller_id == ^seller_id and not is_nil(deal.buyer_rating))
+      |> select([deal], avg(deal.buyer_rating))
+      |> Repo.one()
+
+    User
+    |> where([user], user.id == ^seller_id)
+    |> Repo.update_all(set: [average_rating: average_rating])
+  end
+
+  defp require_low_rating_reason(changeset) do
+    rating = get_field(changeset, :buyer_rating)
+    review = get_field(changeset, :buyer_review)
+
+    if is_integer(rating) and rating < 3 and is_nil(review) do
+      add_error(changeset, :buyer_review, "добавьте комментарий для низкой оценки")
+    else
+      changeset
+    end
+  end
+
+  defp normalize_rating(value) when is_integer(value), do: value
+
+  defp normalize_rating(value) when is_binary(value) do
+    case Integer.parse(String.trim(value)) do
+      {rating, ""} -> rating
+      _ -> nil
+    end
+  end
+
+  defp normalize_rating(_value), do: nil
+
+  defp normalize_review(value) when is_binary(value) do
+    case String.trim(value) do
+      "" -> nil
+      trimmed -> trimmed
+    end
+  end
+
+  defp normalize_review(_value), do: nil
 
   defp get_deal!(id) do
     Deal
