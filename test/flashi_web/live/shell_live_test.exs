@@ -75,7 +75,10 @@ defmodule FlashiWeb.ShellLiveTest do
 
     conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(buyer)
 
-    {:ok, view, _html} = live(conn, ~p"/listings/#{listing.id}")
+    {:ok, view, html} = live(conn, ~p"/listings/#{listing.id}")
+
+    assert html =~ "Активность лота"
+    assert html =~ "О продавце"
 
     render_click(view, "flash_interest", %{"listing_id" => listing.id})
 
@@ -122,6 +125,32 @@ defmodule FlashiWeb.ShellLiveTest do
 
     assert html =~ "Новый интерес"
     assert html =~ "Buyer Bell"
+  end
+
+  test "seller sees pending listing management sections", %{conn: conn} do
+    seller =
+      user_fixture(%{email: "seller-pending-live@example.com", display_name: "Pending Seller"})
+
+    category = category_fixture()
+
+    {:ok, listing} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "DJI Mini 4 Pro",
+        "description" => "Дрон в отличном состоянии и с чехлом",
+        "price" => "78000",
+        "price_type" => "fixed",
+        "condition" => "like_new",
+        "city" => "moscow"
+      })
+
+    conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(seller)
+
+    {:ok, _view, html} = live(conn, ~p"/listings/#{listing.id}/pending")
+
+    assert html =~ "Публичная ссылка"
+    assert html =~ "Быстрое обновление цены"
+    assert html =~ "Редактирование через ревизию"
   end
 
   test "notifications page filters listing and activity notifications", %{conn: conn} do

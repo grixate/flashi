@@ -1052,26 +1052,66 @@ defmodule FlashiWeb.ShellLive do
 
         <section :if={@live_action == :listing and @listing} class="space-y-4">
           <div class="rounded-[32px] border border-border bg-surface p-5">
-            <p class="text-xs uppercase tracking-[0.22em] text-muted">
-              <%= Catalog.badge_label(@listing) %>
-            </p>
-            <h2 class="mt-2 text-2xl font-semibold text-primary"><%= @listing.title %></h2>
-            <p class="mt-2 text-sm italic text-secondary">
-              <%= Catalog.condition_label(@listing.condition) %>
-            </p>
+            <div class="rounded-[32px] bg-gradient-to-br from-zinc-950 via-zinc-900 to-zinc-800 p-5 text-white">
+              <div class="flex items-start justify-between gap-3">
+                <div>
+                  <p class="text-xs uppercase tracking-[0.22em] text-zinc-300">
+                    <%= Catalog.badge_label(@listing) %>
+                  </p>
+                  <h2 class="mt-2 text-3xl font-semibold"><%= @listing.title %></h2>
+                  <p class="mt-2 text-sm italic text-zinc-300">
+                    <%= Catalog.condition_label(@listing.condition) %>
+                  </p>
+                </div>
+                <p class="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-zinc-200">
+                  <%= Catalog.countdown_label(@listing) %>
+                </p>
+              </div>
 
-            <div class="mt-5 space-y-2">
-              <p class="text-3xl font-bold text-primary">
-                <%= Catalog.format_price(@listing.price, @listing.price_type) %>
-              </p>
-              <p class="text-sm text-secondary"><%= Catalog.location_label(@listing) %></p>
-              <p class="inline-flex rounded-full bg-elevated px-3 py-1 text-xs font-medium text-secondary">
-                <%= Catalog.countdown_label(@listing) %>
-              </p>
+              <div class="mt-5 rounded-[28px] border border-white/10 bg-white/5 p-5">
+                <div class="flex items-center gap-4">
+                  <div class="flex size-20 shrink-0 items-center justify-center rounded-[24px] bg-white/10 text-2xl font-semibold">
+                    <%= chat_label_initials(@listing.title) %>
+                  </div>
+                  <div class="min-w-0 flex-1">
+                    <p class="text-4xl font-bold">
+                      <%= Catalog.format_price(@listing.price, @listing.price_type) %>
+                    </p>
+                    <p class="mt-2 text-sm text-zinc-300"><%= Catalog.location_label(@listing) %></p>
+                    <p class="mt-3 text-xs uppercase tracking-[0.18em] text-zinc-400">
+                      Быстрый просмотр лота
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="mt-5 grid grid-cols-3 gap-3">
+                <.profile_action_tile
+                  title="Продавец"
+                  subtitle={seller_identity_copy(@listing.user)}
+                  navigate={~p"/users/#{@listing.user_id}"}
+                  emphasized
+                />
+                <.profile_action_tile
+                  title="Статус"
+                  subtitle={Catalog.badge_label(@listing)}
+                  href="#listing-activity"
+                />
+                <.profile_action_tile
+                  title="Детали"
+                  subtitle="Описание"
+                  href="#listing-details"
+                />
+              </div>
             </div>
 
-            <div class="mt-5 rounded-[24px] border border-border bg-elevated p-4">
-              <p class="text-xs uppercase tracking-[0.18em] text-muted">Продавец</p>
+            <div id="listing-details" class="mt-5 rounded-[24px] border border-border bg-elevated p-4">
+              <div class="flex items-center justify-between gap-3">
+                <p class="text-xs uppercase tracking-[0.18em] text-muted">О продавце</p>
+                <span class="text-xs text-secondary">
+                  <%= seller_reputation_copy(@listing.user) || "Новый продавец" %>
+                </span>
+              </div>
               <div class="mt-3 flex items-center justify-between gap-3">
                 <.link
                   navigate={~p"/users/#{@listing.user_id}"}
@@ -1079,38 +1119,41 @@ defmodule FlashiWeb.ShellLive do
                 >
                   <%= @listing.user.display_name %>
                 </.link>
-                <span class="text-xs text-secondary">
-                  <%= seller_reputation_copy(@listing.user) || "Новый продавец" %>
-                </span>
+                <span class="text-xs text-secondary"><%= @listing.user.city %></span>
               </div>
             </div>
 
             <div class="mt-5 rounded-[24px] border border-border bg-elevated p-4">
-              <p class="text-sm leading-6 text-secondary whitespace-pre-line">
+              <p class="text-xs uppercase tracking-[0.18em] text-muted">Описание</p>
+              <p class="mt-3 text-sm leading-6 text-secondary whitespace-pre-line">
                 <%= @listing.description %>
               </p>
             </div>
 
-            <div class="mt-5 grid grid-cols-3 gap-3">
-              <div class="rounded-[20px] border border-border bg-elevated px-4 py-3">
-                <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Просмотры</p>
-                <p class="mt-2 text-lg font-semibold text-primary"><%= @listing.view_count %></p>
+            <div
+              id="listing-activity"
+              class="mt-5 rounded-[24px] border border-border bg-elevated p-4"
+            >
+              <div class="flex items-center justify-between gap-3">
+                <p class="text-xs uppercase tracking-[0.18em] text-muted">Активность лота</p>
+                <span class="text-xs text-secondary"><%= Catalog.badge_label(@listing) %></span>
               </div>
-              <div class="rounded-[20px] border border-border bg-elevated px-4 py-3">
-                <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Шеринги</p>
-                <p class="mt-2 text-lg font-semibold text-primary"><%= @listing.share_count %></p>
-              </div>
-              <div class="rounded-[20px] border border-border bg-elevated px-4 py-3">
-                <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Репосты</p>
-                <p class="mt-2 text-lg font-semibold text-primary"><%= @listing.repost_count %></p>
+
+              <div class="mt-4 grid grid-cols-3 gap-3">
+                <div class="rounded-[20px] border border-border bg-surface px-4 py-3">
+                  <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Просмотры</p>
+                  <p class="mt-2 text-lg font-semibold text-primary"><%= @listing.view_count %></p>
+                </div>
+                <div class="rounded-[20px] border border-border bg-surface px-4 py-3">
+                  <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Шеринги</p>
+                  <p class="mt-2 text-lg font-semibold text-primary"><%= @listing.share_count %></p>
+                </div>
+                <div class="rounded-[20px] border border-border bg-surface px-4 py-3">
+                  <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Репосты</p>
+                  <p class="mt-2 text-lg font-semibold text-primary"><%= @listing.repost_count %></p>
+                </div>
               </div>
             </div>
-
-            <.share_actions
-              :if={shareable_listing?(@listing)}
-              listing={@listing}
-              share_targets={@share_targets}
-            />
 
             <div class="mt-5 flex flex-wrap gap-3">
               <.link
@@ -1139,6 +1182,12 @@ defmodule FlashiWeb.ShellLive do
                 ⚡ Написать
               </button>
             </div>
+
+            <.share_actions
+              :if={shareable_listing?(@listing)}
+              listing={@listing}
+              share_targets={@share_targets}
+            />
           </div>
         </section>
 
@@ -1150,50 +1199,96 @@ defmodule FlashiWeb.ShellLive do
 
         <section :if={@live_action == :listing_pending and @listing} class="space-y-4">
           <div class="rounded-[32px] border border-border bg-surface p-6">
-            <p class="text-xs uppercase tracking-[0.22em] text-muted">Статус публикации</p>
-            <h2 class="mt-2 text-xl font-semibold text-primary"><%= @listing.title %></h2>
-            <p class="mt-3 text-sm leading-6 text-secondary">
-              <%= pending_status_copy(@listing) %>
-            </p>
-            <div class="mt-5 rounded-[24px] border border-border bg-elevated p-4">
-              <p class="text-xs uppercase tracking-[0.18em] text-muted">Публичная ссылка</p>
-              <p class="mt-2 break-all text-sm text-primary">
+            <div class="rounded-[32px] bg-gradient-to-br from-zinc-950 via-zinc-900 to-zinc-800 p-5 text-white">
+              <div class="flex flex-col items-center text-center">
+                <div class="flex size-24 items-center justify-center rounded-[28px] bg-white/10 text-3xl font-semibold">
+                  <%= chat_label_initials(@listing.title) %>
+                </div>
+                <p class="mt-5 text-xs uppercase tracking-[0.22em] text-zinc-300">
+                  Статус публикации
+                </p>
+                <h2 class="mt-2 text-2xl font-semibold"><%= @listing.title %></h2>
+                <p class="mt-3 max-w-md text-sm leading-6 text-zinc-300">
+                  <%= pending_status_copy(@listing) %>
+                </p>
+              </div>
+
+              <div class="mt-6 grid grid-cols-3 gap-3">
+                <.profile_action_tile
+                  title="Ссылка"
+                  subtitle="Публичная"
+                  href="#pending-share"
+                  emphasized
+                />
+                <.profile_action_tile
+                  title="Цена"
+                  subtitle={Catalog.format_price(@listing.price, @listing.price_type)}
+                  href="#pending-price"
+                />
+                <.profile_action_tile
+                  title="Ревизия"
+                  subtitle={
+                    if(@latest_revision,
+                      do: revision_status_copy(@latest_revision),
+                      else: "Не отправлялась"
+                    )
+                  }
+                  href="#pending-revision"
+                />
+              </div>
+            </div>
+
+            <div id="pending-share" class="mt-5 rounded-[24px] border border-border bg-elevated p-4">
+              <div class="flex items-center justify-between gap-3">
+                <p class="text-xs uppercase tracking-[0.18em] text-muted">Публичная ссылка</p>
+                <span class="text-xs text-secondary"><%= Catalog.badge_label(@listing) %></span>
+              </div>
+              <p class="mt-3 break-all text-sm text-primary">
                 <%= url(~p"/listings/#{@listing.id}") %>
               </p>
             </div>
 
-            <div class="mt-5 grid grid-cols-3 gap-3">
-              <div class="rounded-[20px] border border-border bg-elevated px-4 py-3">
-                <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Просмотры</p>
-                <p class="mt-2 text-lg font-semibold text-primary"><%= @listing.view_count %></p>
+            <div class="mt-5 rounded-[24px] border border-border bg-elevated p-4">
+              <div class="flex items-center justify-between gap-3">
+                <p class="text-xs uppercase tracking-[0.18em] text-muted">Активность лота</p>
+                <span class="text-xs text-secondary"><%= Catalog.countdown_label(@listing) %></span>
               </div>
-              <div class="rounded-[20px] border border-border bg-elevated px-4 py-3">
-                <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Шеринги</p>
-                <p class="mt-2 text-lg font-semibold text-primary"><%= @listing.share_count %></p>
-              </div>
-              <div class="rounded-[20px] border border-border bg-elevated px-4 py-3">
-                <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Репосты</p>
-                <p class="mt-2 text-lg font-semibold text-primary"><%= @listing.repost_count %></p>
+
+              <div class="mt-4 grid grid-cols-3 gap-3">
+                <div class="rounded-[20px] border border-border bg-surface px-4 py-3">
+                  <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Просмотры</p>
+                  <p class="mt-2 text-lg font-semibold text-primary"><%= @listing.view_count %></p>
+                </div>
+                <div class="rounded-[20px] border border-border bg-surface px-4 py-3">
+                  <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Шеринги</p>
+                  <p class="mt-2 text-lg font-semibold text-primary"><%= @listing.share_count %></p>
+                </div>
+                <div class="rounded-[20px] border border-border bg-surface px-4 py-3">
+                  <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Репосты</p>
+                  <p class="mt-2 text-lg font-semibold text-primary"><%= @listing.repost_count %></p>
+                </div>
               </div>
             </div>
 
-            <%= if @listing.status == :active do %>
-              <.link
-                navigate={~p"/listings/#{@listing.id}"}
-                class="sunrise-button mt-5 inline-flex px-4 py-3"
-              >
-                Открыть объявление
-              </.link>
-            <% end %>
+            <div class="mt-5 flex flex-wrap gap-3">
+              <%= if @listing.status == :active do %>
+                <.link
+                  navigate={~p"/listings/#{@listing.id}"}
+                  class="sunrise-button inline-flex px-4 py-3"
+                >
+                  Открыть объявление
+                </.link>
+              <% end %>
 
-            <button
-              :if={owner_listing?(@current_user, @listing) && @listing.status == :expired}
-              type="button"
-              phx-click="repost_listing"
-              class="mt-5 rounded-[20px] border border-border bg-elevated px-4 py-3 text-sm font-medium text-primary"
-            >
-              Разместить снова
-            </button>
+              <button
+                :if={owner_listing?(@current_user, @listing) && @listing.status == :expired}
+                type="button"
+                phx-click="repost_listing"
+                class="rounded-[20px] border border-border bg-elevated px-4 py-3 text-sm font-medium text-primary"
+              >
+                Разместить снова
+              </button>
+            </div>
           </div>
 
           <.share_actions
@@ -1203,7 +1298,7 @@ defmodule FlashiWeb.ShellLive do
           />
 
           <%= if owner_listing?(@current_user, @listing) do %>
-            <div class="rounded-[32px] border border-border bg-surface p-6">
+            <div id="pending-price" class="rounded-[32px] border border-border bg-surface p-6">
               <h3 class="text-lg font-semibold text-primary">Быстрое обновление цены</h3>
               <p class="mt-2 text-sm leading-6 text-secondary">
                 Цена обновляется сразу и не отправляет объявление на повторную модерацию.
@@ -1221,7 +1316,7 @@ defmodule FlashiWeb.ShellLive do
               </form>
             </div>
 
-            <div class="rounded-[32px] border border-border bg-surface p-6">
+            <div id="pending-revision" class="rounded-[32px] border border-border bg-surface p-6">
               <div class="flex items-start justify-between gap-3">
                 <div>
                   <h3 class="text-lg font-semibold text-primary">Редактирование через ревизию</h3>
@@ -3347,6 +3442,14 @@ defmodule FlashiWeb.ShellLive do
 
   defp seller_reputation_copy(%{average_rating: average_rating, verified_deal_count: deal_count}),
     do: "#{average_rating} ★ · #{deal_count} сделок"
+
+  defp seller_identity_copy(nil), do: "Flashi"
+
+  defp seller_identity_copy(%{display_name: display_name}) when is_binary(display_name),
+    do: display_name
+
+  defp seller_identity_copy(%{email: email}) when is_binary(email), do: email
+  defp seller_identity_copy(_user), do: "Flashi"
 
   defp profile_avatar_badge_copy(nil), do: nil
   defp profile_avatar_badge_copy(%{average_rating: nil}), do: nil
