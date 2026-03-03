@@ -85,11 +85,20 @@ defmodule FlashiWeb.ShellLiveTest do
         status: :pending_moderation
       })
 
-    flagged_listing =
-      pending_listing_fixture(seller, category, %{
-        title: "Flagged Appeal Item",
-        status: :flagged
+    {:ok, flagged_listing_seed} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "Flagged Appeal Item",
+        "description" => "Пишите в Telegram @unsafeoffer и смотрите https://t.me/unsafeoffer",
+        "price" => "1500",
+        "price_type" => "fixed",
+        "condition" => "used",
+        "city" => "moscow"
       })
+
+    flagged_listing = Catalog.get_listing!(flagged_listing_seed.id)
+
+    assert flagged_listing.status == :flagged
 
     assert {:ok, _report} =
              Moderation.submit_report(reporter, pending_listing, %{
@@ -115,6 +124,9 @@ defmodule FlashiWeb.ShellLiveTest do
 
     {:ok, _flagged_view, flagged_html} = live(conn, ~p"/admin?panel=queue&queue=flagged")
     assert flagged_html =~ "Flagged Appeal Item"
+    assert flagged_html =~ "Автосигналы"
+    assert flagged_html =~ "Высокий риск"
+    assert flagged_html =~ "Вне платформы"
     refute flagged_html =~ "Admin Queue Item"
 
     {:ok, _reports_view, reports_html} = live(conn, ~p"/admin?panel=reports")

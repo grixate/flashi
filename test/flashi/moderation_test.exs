@@ -8,6 +8,21 @@ defmodule Flashi.ModerationTest do
   alias Flashi.Moderation
   alias Flashi.Repo
 
+  test "analyze_listing_content flags risky off-platform spam signals" do
+    result =
+      Moderation.analyze_listing_content(%{
+        title: "PS5!!! ПИШИТЕ СРОЧНО!!!",
+        description: "Пишите в Telegram @flashdeal и смотрите https://t.me/flashdeal"
+      })
+
+    assert result.decision == :flagged
+    assert result.risk_level == :high
+
+    assert Enum.any?(result.signals, &(&1["code"] == "direct_contact"))
+    assert Enum.any?(result.signals, &(&1["code"] == "external_link"))
+    assert "Обнаружена попытка увести общение вне чата" in result.reasons
+  end
+
   test "submit_report creates an open report" do
     seller = user_fixture(%{email: "moderation-seller@example.com"})
     reporter = user_fixture(%{email: "moderation-reporter@example.com"})

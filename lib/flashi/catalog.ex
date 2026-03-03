@@ -7,10 +7,9 @@ defmodule Flashi.Catalog do
   import Ecto.Query, warn: false
 
   alias Flashi.Catalog.{Category, Listing, ListingRevision, ShareEvent}
+  alias Flashi.Moderation
   alias Flashi.Notifications
   alias Flashi.Repo
-
-  @blocked_keywords ~w(закладка мефедрон пистолет автомат боеприпасы)
 
   @categories [
     %{name: "Электроника", slug: "electronics", icon: "📱", sort_order: 1},
@@ -700,22 +699,21 @@ defmodule Flashi.Catalog do
   defp maybe_put_user_id(attrs, user), do: Map.put(attrs, "user_id", user.id)
 
   defp moderation_result_for(listing) do
-    content = "#{listing.title} #{listing.description}" |> String.downcase()
-    keyword_flags = Enum.filter(@blocked_keywords, &String.contains?(content, &1))
-    flagged? = keyword_flags != []
-
-    %{
-      decision: if(flagged?, do: :flagged, else: :approved),
-      keyword_flags: keyword_flags,
-      risk_score: if(flagged?, do: Decimal.new("0.95"), else: Decimal.new("0.10"))
-    }
+    Moderation.analyze_listing_content(%{
+      title: listing.title,
+      description: listing.description
+    })
   end
 
   defp moderation_result_payload(result) do
     %{
       "decision" => Atom.to_string(result.decision),
       "keyword_flags" => result.keyword_flags,
-      "risk_score" => Decimal.to_string(result.risk_score, :normal)
+      "reasons" => result.reasons,
+      "risk_level" => Atom.to_string(result.risk_level),
+      "risk_score" => Decimal.to_string(result.risk_score, :normal),
+      "signals" => result.signals,
+      "source" => "auto_heuristics"
     }
   end
 

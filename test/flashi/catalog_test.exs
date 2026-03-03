@@ -50,6 +50,32 @@ defmodule Flashi.CatalogTest do
     assert Catalog.get_listing(listing.id).status == :flagged
   end
 
+  test "suspicious contact signals are flagged with heuristic moderation details" do
+    user = user_fixture(%{email: "heuristic-flagged@example.com"})
+    category = category_fixture(%{slug: "heuristic-flagged"})
+
+    assert {:ok, listing} =
+             Catalog.create_listing(user, %{
+               "category_id" => category.id,
+               "title" => "PS5!!! ПИШИТЕ СРОЧНО!!!",
+               "description" => "Пишите в Telegram @flashdeal и смотрите https://t.me/flashdeal",
+               "price" => "1000",
+               "price_type" => "fixed",
+               "condition" => "used",
+               "city" => "moscow"
+             })
+
+    reloaded_listing = Catalog.get_listing(listing.id)
+
+    assert reloaded_listing.status == :flagged
+    assert reloaded_listing.moderation_result["risk_level"] == "high"
+
+    assert Enum.any?(
+             reloaded_listing.moderation_result["signals"],
+             &(&1["code"] == "direct_contact")
+           )
+  end
+
   test "update_listing_price changes only the price for editable listings" do
     user = user_fixture(%{email: "price-update@example.com"})
     listing = active_listing_fixture(user, %{price: 11_500_00})

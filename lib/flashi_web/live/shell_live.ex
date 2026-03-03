@@ -3222,6 +3222,8 @@ defmodule FlashiWeb.ShellLive do
   defp admin_listing_row(assigns) do
     ~H"""
     <div class="rounded-[24px] border border-border bg-elevated p-4">
+      <% moderation_notes = admin_listing_moderation_notes(@listing) %>
+
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-2">
@@ -3246,6 +3248,31 @@ defmodule FlashiWeb.ShellLive do
         >
           Открыть
         </.link>
+      </div>
+
+      <div
+        :if={moderation_notes != []}
+        class="mt-4 rounded-[20px] border border-border bg-surface px-4 py-3"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-xs font-semibold uppercase tracking-[0.24em] text-secondary">
+            Автосигналы
+          </p>
+          <span class="rounded-full border border-border px-2 py-1 text-[11px] text-secondary">
+            <%= admin_listing_risk_copy(@listing) %>
+          </span>
+        </div>
+        <p class="mt-2 text-xs leading-5 text-secondary">
+          <%= admin_listing_reason_copy(@listing) %>
+        </p>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <span
+            :for={note <- moderation_notes}
+            class="rounded-full border border-border px-3 py-1 text-[11px] text-secondary"
+          >
+            <%= note %>
+          </span>
+        </div>
       </div>
 
       <div class="mt-4 flex flex-wrap gap-2">
@@ -4580,6 +4607,53 @@ defmodule FlashiWeb.ShellLive do
 
   defp admin_queue_count(queue, queue_filter),
     do: queue |> filtered_admin_moderation_queue(queue_filter) |> length()
+
+  defp admin_listing_moderation_notes(%{moderation_result: moderation_result})
+       when is_map(moderation_result) do
+    moderation_result
+    |> Map.get("signals", [])
+    |> Enum.map(fn
+      %{"label" => label, "detail" => detail} when is_binary(label) and is_binary(detail) ->
+        "#{label}: #{detail}"
+
+      %{label: label, detail: detail} when is_binary(label) and is_binary(detail) ->
+        "#{label}: #{detail}"
+
+      %{"label" => label} when is_binary(label) ->
+        label
+
+      %{label: label} when is_binary(label) ->
+        label
+
+      _ ->
+        nil
+    end)
+    |> Enum.reject(&is_nil/1)
+  end
+
+  defp admin_listing_moderation_notes(_listing), do: []
+
+  defp admin_listing_risk_copy(%{moderation_result: moderation_result})
+       when is_map(moderation_result) do
+    case Map.get(moderation_result, "risk_level") do
+      "high" -> "Высокий риск"
+      "medium" -> "Средний риск"
+      "low" -> "Низкий риск"
+      _ -> "Без оценки"
+    end
+  end
+
+  defp admin_listing_risk_copy(_listing), do: "Без оценки"
+
+  defp admin_listing_reason_copy(%{moderation_result: moderation_result})
+       when is_map(moderation_result) do
+    case Map.get(moderation_result, "reasons", []) do
+      [first | _rest] when is_binary(first) -> first
+      _ -> "Сигналы собраны из автоматической проверки."
+    end
+  end
+
+  defp admin_listing_reason_copy(_listing), do: "Сигналы собраны из автоматической проверки."
 
   defp admin_audit_label("admin_listing_approved"), do: "Лот одобрен"
   defp admin_audit_label("admin_listing_flagged"), do: "Лот помечен"
