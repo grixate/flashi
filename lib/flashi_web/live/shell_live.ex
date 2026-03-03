@@ -1573,8 +1573,11 @@ defmodule FlashiWeb.ShellLive do
             <div class="flex items-center justify-between gap-3">
               <h2 class="text-lg font-semibold text-primary">Мои сделки</h2>
               <div class="flex items-center gap-2">
-                <span :if={pending_deal_badge_copy(@profile_deals)} class="text-xs text-secondary">
-                  <%= pending_deal_badge_copy(@profile_deals) %>
+                <span
+                  :if={pending_deal_badge_copy(@profile_deals, @current_user)}
+                  class="text-xs text-secondary"
+                >
+                  <%= pending_deal_badge_copy(@profile_deals, @current_user) %>
                 </span>
                 <span class="text-xs text-muted"><%= length(@profile_deals) %></span>
               </div>
@@ -1592,15 +1595,18 @@ defmodule FlashiWeb.ShellLive do
                   <div class="flex items-center justify-between gap-3">
                     <p class="text-sm font-medium text-primary"><%= deal.listing.title %></p>
                     <span class={deal_badge_classes(deal.status)}>
-                      <%= deal_status_copy(deal.status) %>
+                      <%= deal_status_for_user_copy(deal, @current_user) %>
                     </span>
                   </div>
                   <p class="mt-2 text-xs text-secondary">
                     <%= deal_party_label(deal, @current_user) %>
                   </p>
                   <p class="mt-1 text-xs text-muted"><%= deal_timing_copy(deal) %></p>
-                  <p :if={profile_deal_follow_up_copy(deal)} class="mt-1 text-xs text-muted">
-                    <%= profile_deal_follow_up_copy(deal) %>
+                  <p
+                    :if={profile_deal_follow_up_copy(deal, @current_user)}
+                    class="mt-1 text-xs text-muted"
+                  >
+                    <%= profile_deal_follow_up_copy(deal, @current_user) %>
                   </p>
                   <p :if={deal_rating_copy(deal)} class="mt-2 text-xs text-secondary">
                     <%= deal_rating_copy(deal) %>
@@ -2035,10 +2041,10 @@ defmodule FlashiWeb.ShellLive do
 
       <div :if={@row.deal} class="mt-3 flex flex-wrap items-center gap-2">
         <span class={deal_badge_classes(@row.deal.status)}>
-          <%= deal_status_copy(@row.deal.status) %>
+          <%= @row.deal_status_label %>
         </span>
-        <span :if={chat_row_deal_meta_copy(@row.deal)} class="text-[11px] text-muted">
-          <%= chat_row_deal_meta_copy(@row.deal) %>
+        <span :if={@row.deal_meta_copy} class="text-[11px] text-muted">
+          <%= @row.deal_meta_copy %>
         </span>
       </div>
 
@@ -2309,6 +2315,7 @@ defmodule FlashiWeb.ShellLive do
 
     Enum.map(conversations, fn conversation ->
       counterpart = Messaging.counterpart(conversation, user)
+      deal = Map.get(deals_by_conversation_id, conversation.id)
 
       %{
         id: conversation.id,
@@ -2319,7 +2326,9 @@ defmodule FlashiWeb.ShellLive do
           conversation.last_message_preview || "Покупатель отметил интерес. Диалог открыт.",
         timestamp: chat_timestamp(conversation.last_message_at || conversation.inserted_at),
         unread_count: Messaging.unread_count(conversation, user),
-        deal: Map.get(deals_by_conversation_id, conversation.id)
+        deal: deal,
+        deal_meta_copy: chat_row_deal_meta_copy(deal, user),
+        deal_status_label: deal_status_for_user_copy(deal, user)
       }
     end)
   end
@@ -2455,6 +2464,16 @@ defmodule FlashiWeb.ShellLive do
   defp deal_status_copy(:unverified), do: "Без подтверждения"
   defp deal_status_copy(_status), do: "Сделка"
 
+  defp deal_status_for_user_copy(
+         %{status: :pending_buyer_confirmation, buyer_id: buyer_id},
+         current_user
+       )
+       when not is_nil(current_user) and buyer_id == current_user.id,
+       do: "Нужно подтвердить"
+
+  defp deal_status_for_user_copy(%{status: status}, _current_user), do: deal_status_copy(status)
+  defp deal_status_for_user_copy(_deal, _current_user), do: nil
+
   defp deal_badge_classes(:pending_buyer_confirmation),
     do: "rounded-full bg-urgency px-2 py-1 text-[11px] font-semibold text-white"
 
@@ -2534,37 +2553,73 @@ defmodule FlashiWeb.ShellLive do
 
   defp deal_reminder_copy(_deal), do: nil
 
-  defp chat_row_deal_meta_copy(%{status: :pending_buyer_confirmation} = deal) do
+  defp chat_row_deal_meta_copy(
+         %{status: :pending_buyer_confirmation, buyer_id: buyer_id} = deal,
+         current_user
+       )
+       when not is_nil(current_user) and buyer_id == current_user.id,
+       do: buyer_pending_deal_prompt_copy(deal)
+
+  defp chat_row_deal_meta_copy(%{status: :pending_buyer_confirmation} = deal, _current_user) do
     [deal_reminder_copy(deal), pending_deal_window_copy(deal)]
     |> Enum.reject(&is_nil/1)
     |> Enum.join(" • ")
   end
 
-  defp chat_row_deal_meta_copy(_deal), do: nil
+  defp chat_row_deal_meta_copy(_deal, _current_user), do: nil
 
-  defp profile_deal_follow_up_copy(%{status: :pending_buyer_confirmation} = deal),
-    do: chat_row_deal_meta_copy(deal)
+  defp profile_deal_follow_up_copy(%{status: :pending_buyer_confirmation} = deal, current_user),
+    do: chat_row_deal_meta_copy(deal, current_user)
 
-  defp profile_deal_follow_up_copy(_deal), do: nil
+  defp profile_deal_follow_up_copy(_deal, _current_user), do: nil
 
-  defp pending_deal_badge_copy(deals) when is_list(deals) do
-    case Enum.count(deals, &(&1.status == :pending_buyer_confirmation)) do
-      0 -> nil
-      count -> "В ожидании: #{count}"
+  defp pending_deal_badge_copy(deals, current_user)
+       when is_list(deals) and not is_nil(current_user) do
+    buyer_pending_count =
+      Enum.count(deals, fn deal ->
+        deal.status == :pending_buyer_confirmation and deal.buyer_id == current_user.id
+      end)
+
+    seller_pending_count =
+      Enum.count(deals, fn deal ->
+        deal.status == :pending_buyer_confirmation and deal.seller_id == current_user.id
+      end)
+
+    []
+    |> maybe_append_pending_badge(buyer_pending_count, "Нужно подтвердить")
+    |> maybe_append_pending_badge(seller_pending_count, "В ожидании")
+    |> case do
+      [] -> nil
+      badges -> Enum.join(badges, " • ")
     end
   end
+
+  defp pending_deal_badge_copy(_deals, _current_user), do: nil
 
   defp pending_deal_window_copy(%{status: :pending_buyer_confirmation} = deal) do
     if pending_deal_overdue?(deal) do
       "Автозакрытие задержалось"
     else
-      deal
-      |> deal_deadline_copy()
-      |> String.replace_prefix("Автозакрытие ", "До автозакрытия ")
+      case deal_deadline_copy(deal) do
+        nil -> "Ожидается автозакрытие"
+        deadline_copy -> String.replace_prefix(deadline_copy, "Автозакрытие ", "До автозакрытия ")
+      end
     end
   end
 
   defp pending_deal_window_copy(_deal), do: nil
+
+  defp buyer_pending_deal_prompt_copy(%{status: :pending_buyer_confirmation} = deal) do
+    if pending_deal_overdue?(deal) do
+      "Подтвердите в чате как можно скорее."
+    else
+      deal
+      |> pending_deal_window_copy()
+      |> String.replace_prefix("До автозакрытия ", "Подтвердите до ")
+    end
+  end
+
+  defp buyer_pending_deal_prompt_copy(_deal), do: nil
 
   defp pending_deal_overdue?(%{
          status: :pending_buyer_confirmation,
@@ -2577,6 +2632,11 @@ defmodule FlashiWeb.ShellLive do
   end
 
   defp pending_deal_overdue?(_deal), do: false
+
+  defp maybe_append_pending_badge(badges, 0, _label), do: badges
+
+  defp maybe_append_pending_badge(badges, count, label),
+    do: badges ++ ["#{label}: #{count}"]
 
   defp deal_review_body(%{buyer_review: review}) when is_binary(review), do: review
   defp deal_review_body(_deal), do: "Без текстового комментария."

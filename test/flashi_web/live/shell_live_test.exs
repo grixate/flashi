@@ -506,6 +506,50 @@ defmodule FlashiWeb.ShellLiveTest do
     assert profile_html =~ "До автозакрытия"
   end
 
+  test "buyer sees confirmation-needed state in chats and profile", %{conn: conn} do
+    seller =
+      user_fixture(%{
+        email: "deal-pending-buyer-seller@example.com",
+        display_name: "Buyer Pending Seller"
+      })
+
+    buyer =
+      user_fixture(%{
+        email: "deal-pending-buyer@example.com",
+        display_name: "Buyer Pending User"
+      })
+
+    category = category_fixture()
+
+    {:ok, listing} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "Anker Prime Power Bank",
+        "description" => "Ёмкий аккумулятор в отличном состоянии",
+        "price" => "9000",
+        "price_type" => "fixed",
+        "condition" => "like_new",
+        "city" => "moscow"
+      })
+
+    assert {:ok, conversation} = Messaging.flash_interest(Catalog.get_listing!(listing.id), buyer)
+
+    seller_conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(seller)
+    buyer_conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(buyer)
+
+    {:ok, seller_view, _html} = live(seller_conn, ~p"/chats/#{conversation.id}")
+    render_click(seller_view, "mark_listing_sold")
+
+    {:ok, _chats_view, chats_html} = live(buyer_conn, ~p"/chats")
+    assert chats_html =~ "Нужно подтвердить"
+    assert chats_html =~ "Подтвердите до"
+
+    {:ok, _profile_view, profile_html} = live(buyer_conn, ~p"/profile")
+    assert profile_html =~ "Нужно подтвердить: 1"
+    assert profile_html =~ "Нужно подтвердить"
+    assert profile_html =~ "Подтвердите до"
+  end
+
   test "buyer can rate the seller after confirming a deal", %{conn: conn} do
     seller = user_fixture(%{email: "deal-rated-seller@example.com", display_name: "Rated Seller"})
     buyer = user_fixture(%{email: "deal-rated-buyer@example.com", display_name: "Rated Buyer"})
