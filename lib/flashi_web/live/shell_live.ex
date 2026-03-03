@@ -1943,48 +1943,36 @@ defmodule FlashiWeb.ShellLive do
             </div>
 
             <div class="mt-4 grid grid-cols-3 gap-2">
-              <div
+              <.link
                 id="admin-priority-urgent"
-                class="rounded-[20px] border border-border bg-elevated px-4 py-3"
+                navigate={~p"/admin?panel=queue&queue=urgent&signal=#{@admin_signal_filter}"}
+                class={admin_priority_card_classes(@admin_queue_filter, "urgent")}
               >
                 <p class="text-[11px] uppercase tracking-[0.22em] text-muted">Срочные</p>
                 <p class="mt-2 text-lg font-semibold text-primary">
-                  <%= admin_priority_count(
-                    @admin_moderation_queue,
-                    @admin_queue_filter,
-                    @admin_signal_filter,
-                    :urgent
-                  ) %>
+                  <%= admin_priority_count(@admin_moderation_queue, @admin_signal_filter, :urgent) %>
                 </p>
-              </div>
-              <div
+              </.link>
+              <.link
                 id="admin-priority-review"
-                class="rounded-[20px] border border-border bg-elevated px-4 py-3"
+                navigate={~p"/admin?panel=queue&queue=review&signal=#{@admin_signal_filter}"}
+                class={admin_priority_card_classes(@admin_queue_filter, "review")}
               >
                 <p class="text-[11px] uppercase tracking-[0.22em] text-muted">Скоро</p>
                 <p class="mt-2 text-lg font-semibold text-primary">
-                  <%= admin_priority_count(
-                    @admin_moderation_queue,
-                    @admin_queue_filter,
-                    @admin_signal_filter,
-                    :review
-                  ) %>
+                  <%= admin_priority_count(@admin_moderation_queue, @admin_signal_filter, :review) %>
                 </p>
-              </div>
-              <div
+              </.link>
+              <.link
                 id="admin-priority-normal"
-                class="rounded-[20px] border border-border bg-elevated px-4 py-3"
+                navigate={~p"/admin?panel=queue&queue=normal&signal=#{@admin_signal_filter}"}
+                class={admin_priority_card_classes(@admin_queue_filter, "normal")}
               >
                 <p class="text-[11px] uppercase tracking-[0.22em] text-muted">Обычные</p>
                 <p class="mt-2 text-lg font-semibold text-primary">
-                  <%= admin_priority_count(
-                    @admin_moderation_queue,
-                    @admin_queue_filter,
-                    @admin_signal_filter,
-                    :normal
-                  ) %>
+                  <%= admin_priority_count(@admin_moderation_queue, @admin_signal_filter, :normal) %>
                 </p>
-              </div>
+              </.link>
             </div>
 
             <%= if filtered_admin_moderation_queue(
@@ -4697,12 +4685,16 @@ defmodule FlashiWeb.ShellLive do
     [
       {"all", "Все"},
       {"urgent", "Срочные"},
+      {"review", "Скоро"},
+      {"normal", "Обычные"},
       {"pending", "На модерации"},
       {"flagged", "Флаги"}
     ]
   end
 
   defp normalize_admin_queue_filter("urgent"), do: "urgent"
+  defp normalize_admin_queue_filter("review"), do: "review"
+  defp normalize_admin_queue_filter("normal"), do: "normal"
   defp normalize_admin_queue_filter("pending"), do: "pending"
   defp normalize_admin_queue_filter("flagged"), do: "flagged"
   defp normalize_admin_queue_filter(_filter), do: "all"
@@ -4733,6 +4725,12 @@ defmodule FlashiWeb.ShellLive do
   defp filtered_admin_moderation_queue(queue, "urgent"),
     do: Enum.filter(queue, &(Admin.moderation_priority(&1) == :urgent))
 
+  defp filtered_admin_moderation_queue(queue, "review"),
+    do: Enum.filter(queue, &(Admin.moderation_priority(&1) == :review))
+
+  defp filtered_admin_moderation_queue(queue, "normal"),
+    do: Enum.filter(queue, &(Admin.moderation_priority(&1) == :normal))
+
   defp filtered_admin_moderation_queue(queue, "pending"),
     do: Enum.filter(queue, &(&1.status == :pending_moderation))
 
@@ -4748,20 +4746,35 @@ defmodule FlashiWeb.ShellLive do
   defp filtered_admin_moderation_queue(queue, queue_filter, signal_filter) do
     queue
     |> filtered_admin_moderation_queue(queue_filter)
-    |> Enum.filter(&listing_matches_admin_signal?(&1, signal_filter))
+    |> filtered_admin_moderation_queue_by_signal(signal_filter)
   end
 
   defp admin_queue_count(queue, queue_filter, signal_filter),
     do: queue |> filtered_admin_moderation_queue(queue_filter, signal_filter) |> length()
 
-  defp admin_priority_count(queue, queue_filter, signal_filter, priority) do
+  defp admin_priority_count(queue, signal_filter, priority) do
     queue
-    |> filtered_admin_moderation_queue(queue_filter, signal_filter)
+    |> filtered_admin_moderation_queue_by_signal(signal_filter)
     |> Enum.count(&(Admin.moderation_priority(&1) == priority))
+  end
+
+  defp filtered_admin_moderation_queue_by_signal(queue, "all"), do: queue
+
+  defp filtered_admin_moderation_queue_by_signal(queue, signal_filter) do
+    Enum.filter(queue, &listing_matches_admin_signal?(&1, signal_filter))
   end
 
   defp listing_matches_admin_signal?(listing, signal_filter) do
     signal_filter in admin_listing_signal_codes(listing)
+  end
+
+  defp admin_priority_card_classes(current_filter, target_filter) do
+    [
+      "rounded-[20px] border px-4 py-3 transition",
+      current_filter == target_filter &&
+        "border-transparent bg-gradient-to-r from-sunriseFrom to-sunriseTo text-white",
+      current_filter != target_filter && "border-border bg-elevated"
+    ]
   end
 
   defp admin_listing_priority_copy(listing) do

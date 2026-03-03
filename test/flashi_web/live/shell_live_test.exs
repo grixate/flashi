@@ -159,6 +159,10 @@ defmodule FlashiWeb.ShellLiveTest do
     assert urgent_html =~ blocked_listing.title
     refute urgent_html =~ "Admin Queue Item"
 
+    {:ok, _review_view, review_html} = live(conn, ~p"/admin?panel=queue&queue=review")
+    assert review_html =~ "Admin Queue Item"
+    refute review_html =~ "Flagged Appeal Item"
+
     {:ok, _signal_view, signal_html} =
       live(conn, ~p"/admin?panel=queue&queue=flagged&signal=direct_contact")
 
