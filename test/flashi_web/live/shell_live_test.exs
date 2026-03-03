@@ -100,6 +100,21 @@ defmodule FlashiWeb.ShellLiveTest do
 
     assert flagged_listing.status == :flagged
 
+    {:ok, blocked_listing_seed} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "Пистолет",
+        "description" => "Старинный коллекционный предмет",
+        "price" => "2500",
+        "price_type" => "fixed",
+        "condition" => "used",
+        "city" => "moscow"
+      })
+
+    blocked_listing = Catalog.get_listing!(blocked_listing_seed.id)
+
+    assert blocked_listing.status == :flagged
+
     assert {:ok, _report} =
              Moderation.submit_report(reporter, pending_listing, %{
                "reason" => "spam",
@@ -127,7 +142,15 @@ defmodule FlashiWeb.ShellLiveTest do
     assert flagged_html =~ "Автосигналы"
     assert flagged_html =~ "Высокий риск"
     assert flagged_html =~ "Вне платформы"
+    assert flagged_html =~ blocked_listing.title
     refute flagged_html =~ "Admin Queue Item"
+
+    {:ok, _signal_view, signal_html} =
+      live(conn, ~p"/admin?panel=queue&queue=flagged&signal=direct_contact")
+
+    assert signal_html =~ "Flagged Appeal Item"
+    assert signal_html =~ "Вне платформы"
+    refute signal_html =~ blocked_listing.title
 
     {:ok, _reports_view, reports_html} = live(conn, ~p"/admin?panel=reports")
     assert reports_html =~ "Открытые репорты"

@@ -77,6 +77,7 @@ defmodule FlashiWeb.ShellLive do
        admin_moderation_queue: [],
        admin_appeals: [],
        admin_queue_filter: "all",
+       admin_signal_filter: "all",
        admin_recent_users: [],
        admin_reports: [],
        admin_stats: %{},
@@ -143,6 +144,7 @@ defmodule FlashiWeb.ShellLive do
              admin_stats: dashboard.stats,
              admin_moderation_queue: dashboard.moderation_queue,
              admin_queue_filter: normalize_admin_queue_filter(params["queue"]),
+             admin_signal_filter: normalize_admin_signal_filter(params["signal"]),
              admin_recent_users: dashboard.recent_users,
              admin_reports: Moderation.open_reports()
            }, base_copy}
@@ -1912,7 +1914,11 @@ defmodule FlashiWeb.ShellLive do
                 <h2 class="mt-2 text-lg font-semibold text-primary">Ручная модерация</h2>
               </div>
               <span class="text-xs text-muted">
-                <%= admin_queue_count(@admin_moderation_queue, @admin_queue_filter) %>
+                <%= admin_queue_count(
+                  @admin_moderation_queue,
+                  @admin_queue_filter,
+                  @admin_signal_filter
+                ) %>
               </span>
             </div>
 
@@ -1922,10 +1928,25 @@ defmodule FlashiWeb.ShellLive do
                 queue_filter={value}
                 label={label}
                 current_filter={@admin_queue_filter}
+                signal_filter={@admin_signal_filter}
               />
             </div>
 
-            <%= if filtered_admin_moderation_queue(@admin_moderation_queue, @admin_queue_filter) == [] do %>
+            <div class="mt-3 flex flex-wrap gap-2">
+              <.admin_signal_link
+                :for={{value, label} <- admin_signal_filter_options()}
+                queue_filter={@admin_queue_filter}
+                signal_filter={value}
+                label={label}
+                current_filter={@admin_signal_filter}
+              />
+            </div>
+
+            <%= if filtered_admin_moderation_queue(
+              @admin_moderation_queue,
+              @admin_queue_filter,
+              @admin_signal_filter
+            ) == [] do %>
               <p class="mt-4 text-sm text-secondary">
                 Очередь пуста. Автомодерация справляется сама.
               </p>
@@ -1934,7 +1955,11 @@ defmodule FlashiWeb.ShellLive do
                 <.admin_listing_row
                   :for={
                     listing <-
-                      filtered_admin_moderation_queue(@admin_moderation_queue, @admin_queue_filter)
+                      filtered_admin_moderation_queue(
+                        @admin_moderation_queue,
+                        @admin_queue_filter,
+                        @admin_signal_filter
+                      )
                   }
                   listing={listing}
                 />
@@ -3124,16 +3149,38 @@ defmodule FlashiWeb.ShellLive do
   attr :queue_filter, :string, required: true
   attr :label, :string, required: true
   attr :current_filter, :string, required: true
+  attr :signal_filter, :string, required: true
 
   defp admin_queue_link(assigns) do
     ~H"""
     <.link
-      navigate={~p"/admin?panel=queue&queue=#{@queue_filter}"}
+      navigate={~p"/admin?panel=queue&queue=#{@queue_filter}&signal=#{@signal_filter}"}
       class={[
         "rounded-full px-3 py-2 text-xs font-medium transition",
         @current_filter == @queue_filter &&
           "bg-gradient-to-r from-sunriseFrom to-sunriseTo text-white",
         @current_filter != @queue_filter && "border border-border bg-elevated text-secondary"
+      ]}
+    >
+      <%= @label %>
+    </.link>
+    """
+  end
+
+  attr :queue_filter, :string, required: true
+  attr :signal_filter, :string, required: true
+  attr :label, :string, required: true
+  attr :current_filter, :string, required: true
+
+  defp admin_signal_link(assigns) do
+    ~H"""
+    <.link
+      navigate={~p"/admin?panel=queue&queue=#{@queue_filter}&signal=#{@signal_filter}"}
+      class={[
+        "rounded-full px-3 py-2 text-xs font-medium transition",
+        @current_filter == @signal_filter &&
+          "bg-gradient-to-r from-sunriseFrom to-sunriseTo text-white",
+        @current_filter != @signal_filter && "border border-border bg-elevated text-secondary"
       ]}
     >
       <%= @label %>
@@ -3223,6 +3270,7 @@ defmodule FlashiWeb.ShellLive do
     ~H"""
     <div class="rounded-[24px] border border-border bg-elevated p-4">
       <% moderation_notes = admin_listing_moderation_notes(@listing) %>
+      <% moderation_labels = admin_listing_signal_labels(@listing) %>
 
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
@@ -3230,6 +3278,12 @@ defmodule FlashiWeb.ShellLive do
             <p class="truncate text-sm font-semibold text-primary"><%= @listing.title %></p>
             <span class={deal_badge_classes(@listing.status)}>
               <%= listing_status_copy(@listing.status) %>
+            </span>
+            <span
+              :for={label <- moderation_labels}
+              class="rounded-full border border-border px-2 py-1 text-[11px] text-secondary"
+            >
+              <%= label %>
             </span>
           </div>
           <p class="mt-1 text-xs text-secondary">
@@ -4597,6 +4651,29 @@ defmodule FlashiWeb.ShellLive do
   defp normalize_admin_queue_filter("flagged"), do: "flagged"
   defp normalize_admin_queue_filter(_filter), do: "all"
 
+  defp admin_signal_filter_options do
+    [
+      {"all", "Все сигналы"},
+      {"blocked_keyword", "Запрещённое"},
+      {"direct_contact", "Вне платформы"},
+      {"external_link", "Ссылки"},
+      {"spam_formatting", "Спам"},
+      {"shouting", "Капс"}
+    ]
+  end
+
+  defp normalize_admin_signal_filter(signal)
+       when signal in [
+              "blocked_keyword",
+              "direct_contact",
+              "external_link",
+              "spam_formatting",
+              "shouting"
+            ],
+       do: signal
+
+  defp normalize_admin_signal_filter(_signal), do: "all"
+
   defp filtered_admin_moderation_queue(queue, "pending"),
     do: Enum.filter(queue, &(&1.status == :pending_moderation))
 
@@ -4605,8 +4682,22 @@ defmodule FlashiWeb.ShellLive do
 
   defp filtered_admin_moderation_queue(queue, _filter), do: queue
 
-  defp admin_queue_count(queue, queue_filter),
-    do: queue |> filtered_admin_moderation_queue(queue_filter) |> length()
+  defp filtered_admin_moderation_queue(queue, queue_filter, "all") do
+    filtered_admin_moderation_queue(queue, queue_filter)
+  end
+
+  defp filtered_admin_moderation_queue(queue, queue_filter, signal_filter) do
+    queue
+    |> filtered_admin_moderation_queue(queue_filter)
+    |> Enum.filter(&listing_matches_admin_signal?(&1, signal_filter))
+  end
+
+  defp admin_queue_count(queue, queue_filter, signal_filter),
+    do: queue |> filtered_admin_moderation_queue(queue_filter, signal_filter) |> length()
+
+  defp listing_matches_admin_signal?(listing, signal_filter) do
+    signal_filter in admin_listing_signal_codes(listing)
+  end
 
   defp admin_listing_moderation_notes(%{moderation_result: moderation_result})
        when is_map(moderation_result) do
@@ -4632,6 +4723,38 @@ defmodule FlashiWeb.ShellLive do
   end
 
   defp admin_listing_moderation_notes(_listing), do: []
+
+  defp admin_listing_signal_labels(listing) do
+    listing
+    |> admin_listing_signals()
+    |> Enum.map(fn
+      %{"label" => label} when is_binary(label) -> label
+      %{label: label} when is_binary(label) -> label
+      _ -> nil
+    end)
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq()
+    |> Enum.take(2)
+  end
+
+  defp admin_listing_signal_codes(listing) do
+    listing
+    |> admin_listing_signals()
+    |> Enum.map(fn
+      %{"code" => code} when is_binary(code) -> code
+      %{code: code} when is_atom(code) -> Atom.to_string(code)
+      %{code: code} when is_binary(code) -> code
+      _ -> nil
+    end)
+    |> Enum.reject(&is_nil/1)
+  end
+
+  defp admin_listing_signals(%{moderation_result: moderation_result})
+       when is_map(moderation_result) do
+    Map.get(moderation_result, "signals", [])
+  end
+
+  defp admin_listing_signals(_listing), do: []
 
   defp admin_listing_risk_copy(%{moderation_result: moderation_result})
        when is_map(moderation_result) do
