@@ -7,6 +7,7 @@ defmodule FlashiWeb.ShellLiveTest do
   alias Flashi.Catalog
   alias Flashi.Catalog.Category
   alias Flashi.Messaging
+  alias Flashi.Notifications
   alias Flashi.Repo
   alias FlashiWeb.UserAuth
 
@@ -247,6 +248,28 @@ defmodule FlashiWeb.ShellLiveTest do
     rendered = render(view)
     assert rendered =~ "Мои сохранённые поиски"
     assert rendered =~ "iPhone"
+  end
+
+  test "search page lets an authenticated user delete a saved query", %{conn: conn} do
+    user =
+      user_fixture(%{
+        email: "saved-search-delete-live@example.com",
+        display_name: "Saved Search Delete"
+      })
+
+    conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(user)
+
+    {:ok, view, _html} = live(conn, ~p"/search?q=Steam Deck")
+
+    render_click(view, "save_search", %{"query" => "Steam Deck"})
+
+    [saved_search] = Notifications.list_saved_searches(user)
+    assert render(view) =~ "Мои сохранённые поиски"
+
+    render_click(view, "delete_saved_search", %{"saved_search_id" => saved_search.id})
+
+    refute render(view) =~ "Мои сохранённые поиски"
+    assert Notifications.list_saved_searches(user) == []
   end
 
   defp user_fixture(attrs \\ %{}) do

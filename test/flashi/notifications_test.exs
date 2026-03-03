@@ -163,6 +163,22 @@ defmodule Flashi.NotificationsTest do
     assert Enum.any?(seeker_notifications, &(&1.type == :saved_search_match))
   end
 
+  test "saved searches can be deleted only by their owner" do
+    owner = user_fixture(%{email: "saved-search-owner@example.com", display_name: "Search Owner"})
+    stranger = user_fixture(%{email: "saved-search-stranger@example.com"})
+
+    assert {:ok, saved_search} =
+             Notifications.save_search(owner, %{query: "steam deck", city: "moscow"})
+
+    assert Enum.any?(Notifications.list_saved_searches(owner), &(&1.id == saved_search.id))
+
+    assert {:error, :not_found} = Notifications.delete_saved_search(stranger, saved_search.id)
+    assert Enum.any?(Notifications.list_saved_searches(owner), &(&1.id == saved_search.id))
+
+    assert :ok = Notifications.delete_saved_search(owner, saved_search.id)
+    assert Notifications.list_saved_searches(owner) == []
+  end
+
   defp user_fixture(attrs) do
     unique = System.unique_integer([:positive])
 

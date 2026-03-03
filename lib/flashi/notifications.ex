@@ -127,6 +127,19 @@ defmodule Flashi.Notifications do
     end
   end
 
+  @spec delete_saved_search(Flashi.Accounts.User.t(), Ecto.UUID.t() | String.t()) ::
+          :ok | {:error, :not_found}
+  def delete_saved_search(user, saved_search_id) do
+    with {:ok, normalized_id} <- Ecto.UUID.cast(saved_search_id),
+         %SavedSearch{} = saved_search <- get_saved_search_by_id(user.id, normalized_id) do
+      Repo.delete!(saved_search)
+      :ok
+    else
+      :error -> {:error, :not_found}
+      nil -> {:error, :not_found}
+    end
+  end
+
   @spec notify_new_interest(Conversation.t()) ::
           {:ok, Notification.t()} | {:error, Ecto.Changeset.t()}
   def notify_new_interest(%Conversation{} = conversation) do
@@ -318,6 +331,15 @@ defmodule Flashi.Notifications do
   defp get_follow(follower_id, seller_id) do
     Follow
     |> where([follow], follow.follower_id == ^follower_id and follow.seller_id == ^seller_id)
+    |> Repo.one()
+  end
+
+  defp get_saved_search_by_id(user_id, saved_search_id) do
+    SavedSearch
+    |> where(
+      [saved_search],
+      saved_search.user_id == ^user_id and saved_search.id == ^saved_search_id
+    )
     |> Repo.one()
   end
 

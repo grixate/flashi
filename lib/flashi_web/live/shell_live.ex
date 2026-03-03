@@ -310,6 +310,25 @@ defmodule FlashiWeb.ShellLive do
     end
   end
 
+  def handle_event("delete_saved_search", %{"saved_search_id" => saved_search_id}, socket) do
+    case socket.assigns.current_user do
+      nil ->
+        {:noreply, redirect(socket, to: ~p"/login")}
+
+      user ->
+        case Notifications.delete_saved_search(user, saved_search_id) do
+          :ok ->
+            {:noreply,
+             socket
+             |> assign(:saved_searches, Notifications.list_saved_searches(user))
+             |> put_flash(:info, "Сохранённый поиск удалён.")}
+
+          {:error, :not_found} ->
+            {:noreply, put_flash(socket, :error, "Сохранённый поиск не найден.")}
+        end
+    end
+  end
+
   def handle_event("unfollow_seller", _params, socket) do
     case socket.assigns do
       %{current_user: nil} ->
@@ -689,15 +708,28 @@ defmodule FlashiWeb.ShellLive do
 
           <%= if @current_user && @saved_searches != [] do %>
             <div class="rounded-[32px] border border-border bg-surface p-5">
-              <h2 class="text-sm font-semibold text-primary">Мои сохранённые поиски</h2>
+              <div class="flex items-center justify-between gap-3">
+                <h2 class="text-sm font-semibold text-primary">Мои сохранённые поиски</h2>
+                <span class="text-xs text-muted"><%= length(@saved_searches) %></span>
+              </div>
               <div class="mt-4 flex flex-wrap gap-2">
-                <.link
+                <div
                   :for={saved_search <- @saved_searches}
-                  navigate={~p"/search?q=#{saved_search.query}"}
-                  class="rounded-full border border-border bg-elevated px-3 py-2 text-xs text-secondary"
+                  class="inline-flex items-center gap-2 rounded-full border border-border bg-elevated px-3 py-2 text-xs text-secondary"
                 >
-                  <%= saved_search.query %>
-                </.link>
+                  <.link navigate={~p"/search?q=#{saved_search.query}"} class="truncate">
+                    <%= saved_search.query %>
+                  </.link>
+                  <button
+                    type="button"
+                    phx-click="delete_saved_search"
+                    phx-value-saved_search_id={saved_search.id}
+                    class="rounded-full border border-border px-2 py-1 text-[11px] font-medium text-muted transition hover:text-primary"
+                    aria-label="Удалить сохранённый поиск"
+                  >
+                    Удалить
+                  </button>
+                </div>
               </div>
             </div>
           <% end %>
