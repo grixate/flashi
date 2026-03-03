@@ -10,6 +10,7 @@ defmodule Flashi.Trust do
 
   alias Flashi.Accounts.User
   alias Flashi.Messaging.Conversation
+  alias Flashi.Notifications
   alias Flashi.Repo
   alias Flashi.Trust.Deal
 
@@ -97,8 +98,12 @@ defmodule Flashi.Trust do
           end
         end)
         |> case do
-          {:ok, deal} -> {:ok, deal}
-          {:error, %Ecto.Changeset{} = changeset} -> {:error, changeset}
+          {:ok, deal} ->
+            _ = Notifications.notify_deal_pending_confirmation(deal)
+            {:ok, deal}
+
+          {:error, %Ecto.Changeset{} = changeset} ->
+            {:error, changeset}
         end
     end
   end
@@ -137,8 +142,12 @@ defmodule Flashi.Trust do
           end
         end)
         |> case do
-          {:ok, updated_deal} -> {:ok, updated_deal}
-          {:error, %Ecto.Changeset{}} -> {:error, :invalid_state}
+          {:ok, updated_deal} ->
+            _ = Notifications.notify_deal_confirmed(updated_deal)
+            {:ok, updated_deal}
+
+          {:error, %Ecto.Changeset{}} ->
+            {:error, :invalid_state}
         end
     end
   end
@@ -171,8 +180,12 @@ defmodule Flashi.Trust do
           end
         end)
         |> case do
-          {:ok, updated_deal} -> {:ok, updated_deal}
-          {:error, %Ecto.Changeset{}} -> {:error, :invalid_state}
+          {:ok, updated_deal} ->
+            _ = Notifications.notify_deal_unverified(updated_deal)
+            {:ok, updated_deal}
+
+          {:error, %Ecto.Changeset{}} ->
+            {:error, :invalid_state}
         end
     end
   end

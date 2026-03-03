@@ -10,6 +10,7 @@ defmodule Flashi.Notifications do
   alias Flashi.Messaging.{Conversation, Message}
   alias Flashi.Notifications.{Follow, Notification, SavedSearch}
   alias Flashi.Repo
+  alias Flashi.Trust.Deal
 
   @spec list_notifications(Flashi.Accounts.User.t() | nil) :: [Notification.t()]
   def list_notifications(nil), do: []
@@ -270,6 +271,68 @@ defmodule Flashi.Notifications do
         "listing_id" => listing.id,
         "listing_revision_id" => revision.id,
         "path" => "/listings/#{listing.id}/pending"
+      }
+    })
+  end
+
+  @spec notify_deal_pending_confirmation(Deal.t()) ::
+          {:ok, Notification.t() | :disabled} | {:error, Ecto.Changeset.t()}
+  def notify_deal_pending_confirmation(%Deal{} = deal) do
+    seller_name = notification_actor_name(deal.seller)
+
+    create_notification_if_enabled(deal.buyer_id, "deal_updates", %{
+      user_id: deal.buyer_id,
+      actor_user_id: deal.seller_id,
+      type: :deal_pending_confirmation,
+      title: "Нужно подтвердить сделку",
+      body:
+        "#{seller_name} отметил(а) объявление «#{deal.listing.title}» как проданное. Подтвердите сделку в чате.",
+      data: %{
+        "deal_id" => deal.id,
+        "conversation_id" => deal.conversation_id,
+        "listing_id" => deal.listing_id,
+        "path" => "/chats/#{deal.conversation_id}"
+      }
+    })
+  end
+
+  @spec notify_deal_confirmed(Deal.t()) ::
+          {:ok, Notification.t() | :disabled} | {:error, Ecto.Changeset.t()}
+  def notify_deal_confirmed(%Deal{} = deal) do
+    buyer_name = notification_actor_name(deal.buyer)
+
+    create_notification_if_enabled(deal.seller_id, "deal_updates", %{
+      user_id: deal.seller_id,
+      actor_user_id: deal.buyer_id,
+      type: :deal_confirmed,
+      title: "Сделка подтверждена",
+      body: "#{buyer_name} подтвердил(а) сделку по объявлению «#{deal.listing.title}».",
+      data: %{
+        "deal_id" => deal.id,
+        "conversation_id" => deal.conversation_id,
+        "listing_id" => deal.listing_id,
+        "path" => "/chats/#{deal.conversation_id}"
+      }
+    })
+  end
+
+  @spec notify_deal_unverified(Deal.t()) ::
+          {:ok, Notification.t() | :disabled} | {:error, Ecto.Changeset.t()}
+  def notify_deal_unverified(%Deal{} = deal) do
+    seller_name = notification_actor_name(deal.seller)
+
+    create_notification_if_enabled(deal.buyer_id, "deal_updates", %{
+      user_id: deal.buyer_id,
+      actor_user_id: deal.seller_id,
+      type: :deal_unverified,
+      title: "Сделка закрыта без подтверждения",
+      body:
+        "#{seller_name} закрыл(а) сделку по объявлению «#{deal.listing.title}» без подтверждения покупателя.",
+      data: %{
+        "deal_id" => deal.id,
+        "conversation_id" => deal.conversation_id,
+        "listing_id" => deal.listing_id,
+        "path" => "/chats/#{deal.conversation_id}"
       }
     })
   end

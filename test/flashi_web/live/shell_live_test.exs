@@ -518,6 +518,55 @@ defmodule FlashiWeb.ShellLiveTest do
     assert profile_html =~ "5 ★"
   end
 
+  test "notifications page filters deal notifications", %{conn: conn} do
+    seller =
+      user_fixture(%{
+        email: "notifications-deal-seller@example.com",
+        display_name: "Notifications Deal Seller"
+      })
+
+    buyer =
+      user_fixture(%{
+        email: "notifications-deal-buyer@example.com",
+        display_name: "Notifications Deal Buyer"
+      })
+
+    category = category_fixture()
+
+    {:ok, listing} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "Nintendo Switch Lite",
+        "description" => "Зарядка и чехол в комплекте",
+        "price" => "14000",
+        "price_type" => "fixed",
+        "condition" => "like_new",
+        "city" => "moscow"
+      })
+
+    assert {:ok, conversation} = Messaging.flash_interest(Catalog.get_listing!(listing.id), buyer)
+
+    seller_conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(seller)
+    buyer_conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(buyer)
+
+    {:ok, seller_view, _html} = live(seller_conn, ~p"/chats/#{conversation.id}")
+    render_click(seller_view, "mark_listing_sold")
+
+    {:ok, buyer_view, _html} = live(buyer_conn, ~p"/chats/#{conversation.id}")
+    render_click(buyer_view, "confirm_deal")
+
+    {:ok, view, html} = live(seller_conn, ~p"/notifications")
+
+    assert html =~ "Сделка подтверждена"
+    assert html =~ "Объявление одобрено"
+
+    render_click(view, "set_notification_filter", %{"filter" => "deals"})
+
+    filtered_html = render(view)
+    assert filtered_html =~ "Сделка подтверждена"
+    refute filtered_html =~ "Объявление одобрено"
+  end
+
   defp user_fixture(attrs \\ %{}) do
     unique = System.unique_integer([:positive])
 

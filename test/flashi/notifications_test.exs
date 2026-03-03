@@ -8,6 +8,7 @@ defmodule Flashi.NotificationsTest do
   alias Flashi.Messaging
   alias Flashi.Notifications
   alias Flashi.Repo
+  alias Flashi.Trust
 
   test "flash interest and new messages create notifications for the opposite party" do
     seller = user_fixture(%{email: "seller-notify@example.com", display_name: "Seller Notify"})
@@ -115,6 +116,55 @@ defmodule Flashi.NotificationsTest do
     assert hd(Notifications.list_notifications(seller)).type == :listing_revision_rejected
   end
 
+  test "deal lifecycle changes notify the opposite participant" do
+    seller = user_fixture(%{email: "seller-deal-notify@example.com", display_name: "Deal Seller"})
+    buyer = user_fixture(%{email: "buyer-deal-notify@example.com", display_name: "Deal Buyer"})
+    category = category_fixture()
+    listing = listing_fixture(seller, category)
+
+    Notifications.mark_all_read(seller)
+    Notifications.mark_all_read(buyer)
+
+    assert {:ok, conversation} = Messaging.flash_interest(listing, buyer)
+    Notifications.mark_all_read(seller)
+
+    assert {:ok, deal} = Trust.mark_listing_sold(conversation, seller)
+
+    assert hd(Notifications.list_notifications(buyer)).type == :deal_pending_confirmation
+
+    Notifications.mark_all_read(seller)
+    Notifications.mark_all_read(buyer)
+
+    assert {:ok, confirmed_deal} = Trust.confirm_deal(deal, buyer)
+
+    assert hd(Notifications.list_notifications(seller)).type == :deal_confirmed
+
+    {:ok, listing_two} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "AirPods Max",
+        "description" => "С чехлом и кабелем",
+        "price" => "39000",
+        "price_type" => "fixed",
+        "condition" => "like_new",
+        "city" => "moscow"
+      })
+
+    assert {:ok, second_conversation} =
+             Messaging.flash_interest(Catalog.get_listing!(listing_two.id), buyer)
+
+    Notifications.mark_all_read(seller)
+    Notifications.mark_all_read(buyer)
+
+    assert {:ok, second_deal} = Trust.mark_listing_sold(second_conversation, seller)
+    Notifications.mark_all_read(buyer)
+
+    assert {:ok, _unverified_deal} = Trust.finalize_unverified(second_deal, seller)
+
+    assert hd(Notifications.list_notifications(buyer)).type == :deal_unverified
+    assert confirmed_deal.status == :confirmed
+  end
+
   test "followers receive a notification when a seller posts a new approved listing" do
     seller =
       user_fixture(%{email: "seller-followed@example.com", display_name: "Followed Seller"})
@@ -218,6 +268,29 @@ defmodule Flashi.NotificationsTest do
     refute Enum.any?(
              Notifications.list_notifications(muted_follower),
              &(&1.type == :followed_seller_posted)
+           )
+
+    muted_seller =
+      user_fixture(%{
+        email: "muted-deal-seller@example.com",
+        display_name: "Muted Deal Seller",
+        notification_preferences: notification_preferences_override("deal_updates", false)
+      })
+
+    deal_buyer =
+      user_fixture(%{email: "deal-notification-buyer@example.com", display_name: "Deal Buyer"})
+
+    muted_listing = listing_fixture(muted_seller, category)
+
+    assert {:ok, conversation} = Messaging.flash_interest(muted_listing, deal_buyer)
+    Notifications.mark_all_read(muted_seller)
+
+    assert {:ok, deal} = Trust.mark_listing_sold(conversation, muted_seller)
+    assert {:ok, _confirmed_deal} = Trust.confirm_deal(deal, deal_buyer)
+
+    refute Enum.any?(
+             Notifications.list_notifications(muted_seller),
+             &(&1.type == :deal_confirmed)
            )
   end
 

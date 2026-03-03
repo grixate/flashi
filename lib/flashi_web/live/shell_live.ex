@@ -2463,6 +2463,7 @@ defmodule FlashiWeb.ShellLive do
       {"all", "Все"},
       {"activity", "Активность"},
       {"listings", "Лоты"},
+      {"deals", "Сделки"},
       {"discovery", "Поиск"}
     ]
   end
@@ -2498,13 +2499,16 @@ defmodule FlashiWeb.ShellLive do
         :listing_revision_rejected
       ]
 
+  defp notification_matches_filter?(notification, "deals"),
+    do: notification.type in [:deal_pending_confirmation, :deal_confirmed, :deal_unverified]
+
   defp notification_matches_filter?(notification, "discovery"),
     do: notification.type in [:followed_seller_posted, :saved_search_match]
 
   defp notification_matches_filter?(_notification, _filter), do: true
 
   defp normalize_notification_filter(filter)
-       when filter in ["all", "activity", "listings", "discovery"],
+       when filter in ["all", "activity", "listings", "deals", "discovery"],
        do: filter
 
   defp normalize_notification_filter(_filter), do: "all"
@@ -2513,10 +2517,10 @@ defmodule FlashiWeb.ShellLive do
     [
       {"messages", "Сообщения и интерес", "Новые диалоги и входящие сообщения."},
       {"listing_updates", "Статус объявлений", "Одобрение, проверки и истечение карточек."},
+      {"deal_updates", "Обновления сделок", "Подтверждение продажи и закрытие сделок."},
       {"saved_searches", "Сохранённые поиски", "Новые совпадения по вашим запросам."},
       {"seller_follows", "Подписки на продавцов",
        "Новые лоты у продавцов, на которых вы подписаны."},
-      {"deal_updates", "Обновления сделок", "Будет использоваться на следующем этапе сделки."},
       {"marketing", "Новости Flashi", "Редкие продуктовые анонсы и подборки."}
     ]
   end
