@@ -47,6 +47,52 @@ defmodule Flashi.AdminTest do
     assert Enum.any?(Analytics.list_admin_audit_events(), &(&1.event_type == "admin_user_banned"))
   end
 
+  test "list_moderation_queue prioritizes urgent items ahead of review and normal ones" do
+    seller = user_fixture(%{email: "admin-priority-seller@example.com"})
+    category = category_fixture()
+    now = DateTime.utc_now() |> DateTime.truncate(:microsecond)
+
+    normal_listing =
+      pending_listing_fixture(seller, category, %{
+        title: "Normal Queue Item",
+        status: :pending_moderation,
+        created_at: DateTime.add(now, -300, :second)
+      })
+
+    review_listing =
+      pending_listing_fixture(seller, category, %{
+        title: "Review Queue Item",
+        status: :flagged,
+        moderation_result: %{
+          "risk_level" => "medium",
+          "signals" => [%{"code" => "external_link", "label" => "Внешняя ссылка"}]
+        },
+        created_at: DateTime.add(now, -120, :second)
+      })
+
+    urgent_listing =
+      pending_listing_fixture(seller, category, %{
+        title: "Urgent Queue Item",
+        status: :flagged,
+        moderation_result: %{
+          "risk_level" => "high",
+          "signals" => [%{"code" => "blocked_keyword", "label" => "Запрещённый товар"}]
+        },
+        created_at: now
+      })
+
+    queue = Admin.list_moderation_queue()
+
+    positions =
+      queue |> Enum.with_index() |> Map.new(fn {listing, index} -> {listing.id, index} end)
+
+    assert positions[urgent_listing.id] < positions[review_listing.id]
+    assert positions[review_listing.id] < positions[normal_listing.id]
+    assert Admin.moderation_priority(urgent_listing) == :urgent
+    assert Admin.moderation_priority(review_listing) == :review
+    assert Admin.moderation_priority(normal_listing) == :normal
+  end
+
   defp user_fixture(attrs) do
     unique = System.unique_integer([:positive])
 

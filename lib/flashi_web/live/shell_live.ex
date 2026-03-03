@@ -3276,6 +3276,9 @@ defmodule FlashiWeb.ShellLive do
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-2">
             <p class="truncate text-sm font-semibold text-primary"><%= @listing.title %></p>
+            <span class="rounded-full border border-border px-2 py-1 text-[11px] text-secondary">
+              <%= admin_listing_priority_copy(@listing) %>
+            </span>
             <span class={deal_badge_classes(@listing.status)}>
               <%= listing_status_copy(@listing.status) %>
             </span>
@@ -4697,6 +4700,14 @@ defmodule FlashiWeb.ShellLive do
 
   defp listing_matches_admin_signal?(listing, signal_filter) do
     signal_filter in admin_listing_signal_codes(listing)
+  end
+
+  defp admin_listing_priority_copy(listing) do
+    case Admin.moderation_priority(listing) do
+      :urgent -> "Срочный разбор"
+      :review -> "Проверить скоро"
+      :normal -> "Обычный поток"
+    end
   end
 
   defp admin_listing_moderation_notes(%{moderation_result: moderation_result})

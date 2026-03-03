@@ -45,6 +45,33 @@ defmodule Flashi.Admin do
     |> order_by([listing], asc: listing.created_at)
     |> preload([:user, :category])
     |> Repo.all()
+    |> Enum.sort_by(&{moderation_priority_rank(&1), &1.created_at || DateTime.utc_now()})
+  end
+
+  @spec moderation_priority(Listing.t()) :: :urgent | :review | :normal
+  def moderation_priority(%Listing{} = listing) do
+    signal_codes = moderation_signal_codes(listing)
+    risk_level = moderation_risk_level(listing)
+
+    cond do
+      "blocked_keyword" in signal_codes ->
+        :urgent
+
+      risk_level == "high" ->
+        :urgent
+
+      listing.status == :flagged ->
+        :review
+
+      risk_level == "medium" ->
+        :review
+
+      signal_codes != [] ->
+        :review
+
+      true ->
+        :normal
+    end
   end
 
   @spec list_recent_users(pos_integer()) :: [User.t()]
@@ -222,6 +249,39 @@ defmodule Flashi.Admin do
     from(user in User, where: user.banned == true)
     |> Repo.aggregate(:count, :id)
   end
+
+  defp moderation_priority_rank(listing) do
+    case moderation_priority(listing) do
+      :urgent -> 0
+      :review -> 1
+      :normal -> 2
+    end
+  end
+
+  defp moderation_signal_codes(%Listing{moderation_result: moderation_result})
+       when is_map(moderation_result) do
+    moderation_result
+    |> Map.get("signals", [])
+    |> Enum.map(fn
+      %{"code" => code} when is_binary(code) -> code
+      %{code: code} when is_binary(code) -> code
+      %{code: code} when is_atom(code) -> Atom.to_string(code)
+      _ -> nil
+    end)
+    |> Enum.reject(&is_nil/1)
+  end
+
+  defp moderation_signal_codes(_listing), do: []
+
+  defp moderation_risk_level(%Listing{moderation_result: moderation_result})
+       when is_map(moderation_result) do
+    case Map.get(moderation_result, "risk_level") do
+      level when is_binary(level) -> level
+      _ -> nil
+    end
+  end
+
+  defp moderation_risk_level(_listing), do: nil
 
   defp admin_moderation_payload(listing, action) do
     base_result =

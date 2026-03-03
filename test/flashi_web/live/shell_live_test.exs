@@ -135,6 +135,9 @@ defmodule FlashiWeb.ShellLiveTest do
     assert html =~ "Admin Queue Item"
     assert html =~ "На модерации"
     assert html =~ "Флаги"
+    assert html =~ "Срочный разбор"
+    assert html =~ "Обычный поток"
+    assert html_position(html, "Flagged Appeal Item") < html_position(html, "Admin Queue Item")
     refute html =~ "Последние аккаунты"
 
     {:ok, _flagged_view, flagged_html} = live(conn, ~p"/admin?panel=queue&queue=flagged")
@@ -1197,5 +1200,12 @@ defmodule FlashiWeb.ShellLiveTest do
     %Catalog.Listing{}
     |> Catalog.Listing.changeset(Map.merge(base_attrs, attrs))
     |> Repo.insert!()
+  end
+
+  defp html_position(html, needle) do
+    case :binary.match(html, needle) do
+      {position, _length} -> position
+      :nomatch -> flunk("Expected #{inspect(needle)} to appear in HTML output")
+    end
   end
 end
