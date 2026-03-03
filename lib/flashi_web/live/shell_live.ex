@@ -4696,11 +4696,13 @@ defmodule FlashiWeb.ShellLive do
   defp admin_queue_filter_options do
     [
       {"all", "Все"},
+      {"urgent", "Срочные"},
       {"pending", "На модерации"},
       {"flagged", "Флаги"}
     ]
   end
 
+  defp normalize_admin_queue_filter("urgent"), do: "urgent"
   defp normalize_admin_queue_filter("pending"), do: "pending"
   defp normalize_admin_queue_filter("flagged"), do: "flagged"
   defp normalize_admin_queue_filter(_filter), do: "all"
@@ -4727,6 +4729,9 @@ defmodule FlashiWeb.ShellLive do
        do: signal
 
   defp normalize_admin_signal_filter(_signal), do: "all"
+
+  defp filtered_admin_moderation_queue(queue, "urgent"),
+    do: Enum.filter(queue, &(Admin.moderation_priority(&1) == :urgent))
 
   defp filtered_admin_moderation_queue(queue, "pending"),
     do: Enum.filter(queue, &(&1.status == :pending_moderation))
