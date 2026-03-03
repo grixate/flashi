@@ -73,8 +73,10 @@ defmodule FlashiWeb.ShellLive do
     {:ok,
      assign(socket,
        admin_audit_events: [],
+       admin_panel: "queue",
        admin_moderation_queue: [],
        admin_appeals: [],
+       admin_queue_filter: "all",
        admin_recent_users: [],
        admin_reports: [],
        admin_stats: %{},
@@ -137,8 +139,10 @@ defmodule FlashiWeb.ShellLive do
           {%{
              admin_appeals: Moderation.open_appeals(),
              admin_audit_events: dashboard.audit_events,
+             admin_panel: normalize_admin_panel(params["panel"]),
              admin_stats: dashboard.stats,
              admin_moderation_queue: dashboard.moderation_queue,
+             admin_queue_filter: normalize_admin_queue_filter(params["queue"]),
              admin_recent_users: dashboard.recent_users,
              admin_reports: Moderation.open_reports()
            }, base_copy}
@@ -1878,27 +1882,71 @@ defmodule FlashiWeb.ShellLive do
             </div>
           </div>
 
-          <div id="admin-moderation" class="rounded-[32px] border border-border bg-surface p-5">
+          <div id="admin-panels" class="rounded-[32px] border border-border bg-surface p-5">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <p class="text-xs uppercase tracking-[0.22em] text-muted">Навигация</p>
+                <h2 class="mt-2 text-lg font-semibold text-primary">Панели админки</h2>
+              </div>
+              <span class="text-xs text-secondary"><%= admin_panel_label(@admin_panel) %></span>
+            </div>
+
+            <div class="mt-4 flex flex-wrap gap-2">
+              <.admin_panel_link
+                :for={{value, label} <- admin_panel_options()}
+                panel={value}
+                label={label}
+                current_panel={@admin_panel}
+              />
+            </div>
+          </div>
+
+          <div
+            :if={@admin_panel == "queue"}
+            id="admin-moderation"
+            class="rounded-[32px] border border-border bg-surface p-5"
+          >
             <div class="flex items-center justify-between gap-3">
               <div>
                 <p class="text-xs uppercase tracking-[0.22em] text-muted">Очередь</p>
                 <h2 class="mt-2 text-lg font-semibold text-primary">Ручная модерация</h2>
               </div>
-              <span class="text-xs text-muted"><%= length(@admin_moderation_queue) %></span>
+              <span class="text-xs text-muted">
+                <%= admin_queue_count(@admin_moderation_queue, @admin_queue_filter) %>
+              </span>
             </div>
 
-            <%= if @admin_moderation_queue == [] do %>
+            <div class="mt-4 flex flex-wrap gap-2">
+              <.admin_queue_link
+                :for={{value, label} <- admin_queue_filter_options()}
+                queue_filter={value}
+                label={label}
+                current_filter={@admin_queue_filter}
+              />
+            </div>
+
+            <%= if filtered_admin_moderation_queue(@admin_moderation_queue, @admin_queue_filter) == [] do %>
               <p class="mt-4 text-sm text-secondary">
                 Очередь пуста. Автомодерация справляется сама.
               </p>
             <% else %>
               <div class="mt-4 space-y-3">
-                <.admin_listing_row :for={listing <- @admin_moderation_queue} listing={listing} />
+                <.admin_listing_row
+                  :for={
+                    listing <-
+                      filtered_admin_moderation_queue(@admin_moderation_queue, @admin_queue_filter)
+                  }
+                  listing={listing}
+                />
               </div>
             <% end %>
           </div>
 
-          <div id="admin-reports" class="rounded-[32px] border border-border bg-surface p-5">
+          <div
+            :if={@admin_panel == "reports"}
+            id="admin-reports"
+            class="rounded-[32px] border border-border bg-surface p-5"
+          >
             <div class="flex items-center justify-between gap-3">
               <div>
                 <p class="text-xs uppercase tracking-[0.22em] text-muted">Жалобы</p>
@@ -1916,7 +1964,11 @@ defmodule FlashiWeb.ShellLive do
             <% end %>
           </div>
 
-          <div id="admin-appeals" class="rounded-[32px] border border-border bg-surface p-5">
+          <div
+            :if={@admin_panel == "appeals"}
+            id="admin-appeals"
+            class="rounded-[32px] border border-border bg-surface p-5"
+          >
             <div class="flex items-center justify-between gap-3">
               <div>
                 <p class="text-xs uppercase tracking-[0.22em] text-muted">Апелляции</p>
@@ -1934,7 +1986,11 @@ defmodule FlashiWeb.ShellLive do
             <% end %>
           </div>
 
-          <div id="admin-audit" class="rounded-[32px] border border-border bg-surface p-5">
+          <div
+            :if={@admin_panel == "audit"}
+            id="admin-audit"
+            class="rounded-[32px] border border-border bg-surface p-5"
+          >
             <div class="flex items-center justify-between gap-3">
               <div>
                 <p class="text-xs uppercase tracking-[0.22em] text-muted">Аудит</p>
@@ -1952,7 +2008,11 @@ defmodule FlashiWeb.ShellLive do
             <% end %>
           </div>
 
-          <div id="admin-users" class="rounded-[32px] border border-border bg-surface p-5">
+          <div
+            :if={@admin_panel == "users"}
+            id="admin-users"
+            class="rounded-[32px] border border-border bg-surface p-5"
+          >
             <div class="flex items-center justify-between gap-3">
               <div>
                 <p class="text-xs uppercase tracking-[0.22em] text-muted">Пользователи</p>
@@ -3035,6 +3095,45 @@ defmodule FlashiWeb.ShellLive do
         "rounded-[20px] px-3 py-3 text-center text-xs font-semibold transition",
         @active && "bg-gradient-to-r from-sunriseFrom to-sunriseTo text-white",
         !@active && "bg-elevated text-secondary"
+      ]}
+    >
+      <%= @label %>
+    </.link>
+    """
+  end
+
+  attr :panel, :string, required: true
+  attr :label, :string, required: true
+  attr :current_panel, :string, required: true
+
+  defp admin_panel_link(assigns) do
+    ~H"""
+    <.link
+      navigate={~p"/admin?panel=#{@panel}"}
+      class={[
+        "rounded-full px-3 py-2 text-xs font-medium transition",
+        @current_panel == @panel && "bg-gradient-to-r from-sunriseFrom to-sunriseTo text-white",
+        @current_panel != @panel && "border border-border bg-elevated text-secondary"
+      ]}
+    >
+      <%= @label %>
+    </.link>
+    """
+  end
+
+  attr :queue_filter, :string, required: true
+  attr :label, :string, required: true
+  attr :current_filter, :string, required: true
+
+  defp admin_queue_link(assigns) do
+    ~H"""
+    <.link
+      navigate={~p"/admin?panel=queue&queue=#{@queue_filter}"}
+      class={[
+        "rounded-full px-3 py-2 text-xs font-medium transition",
+        @current_filter == @queue_filter &&
+          "bg-gradient-to-r from-sunriseFrom to-sunriseTo text-white",
+        @current_filter != @queue_filter && "border border-border bg-elevated text-secondary"
       ]}
     >
       <%= @label %>
@@ -4435,6 +4534,52 @@ defmodule FlashiWeb.ShellLive do
   defp report_reason_label("offensive"), do: "Оскорбительный контент"
   defp report_reason_label("other"), do: "Другое"
   defp report_reason_label(_reason), do: "Жалоба"
+
+  defp admin_panel_options do
+    [
+      {"queue", "Очередь"},
+      {"reports", "Жалобы"},
+      {"appeals", "Апелляции"},
+      {"audit", "Аудит"},
+      {"users", "Пользователи"}
+    ]
+  end
+
+  defp admin_panel_label(panel) do
+    case Enum.find(admin_panel_options(), fn {value, _label} -> value == panel end) do
+      {_value, label} -> label
+      nil -> "Очередь"
+    end
+  end
+
+  defp normalize_admin_panel(panel)
+       when panel in ["queue", "reports", "appeals", "audit", "users"],
+       do: panel
+
+  defp normalize_admin_panel(_panel), do: "queue"
+
+  defp admin_queue_filter_options do
+    [
+      {"all", "Все"},
+      {"pending", "На модерации"},
+      {"flagged", "Флаги"}
+    ]
+  end
+
+  defp normalize_admin_queue_filter("pending"), do: "pending"
+  defp normalize_admin_queue_filter("flagged"), do: "flagged"
+  defp normalize_admin_queue_filter(_filter), do: "all"
+
+  defp filtered_admin_moderation_queue(queue, "pending"),
+    do: Enum.filter(queue, &(&1.status == :pending_moderation))
+
+  defp filtered_admin_moderation_queue(queue, "flagged"),
+    do: Enum.filter(queue, &(&1.status == :flagged))
+
+  defp filtered_admin_moderation_queue(queue, _filter), do: queue
+
+  defp admin_queue_count(queue, queue_filter),
+    do: queue |> filtered_admin_moderation_queue(queue_filter) |> length()
 
   defp admin_audit_label("admin_listing_approved"), do: "Лот одобрен"
   defp admin_audit_label("admin_listing_flagged"), do: "Лот помечен"

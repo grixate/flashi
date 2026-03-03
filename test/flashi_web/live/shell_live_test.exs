@@ -106,12 +106,22 @@ defmodule FlashiWeb.ShellLiveTest do
 
     {:ok, view, html} = live(conn, ~p"/admin")
 
+    assert html =~ "Панели админки"
     assert html =~ "Ручная модерация"
     assert html =~ "Admin Queue Item"
-    assert html =~ "Последние аккаунты"
-    assert html =~ "Открытые репорты"
-    assert html =~ "Открытые обращения"
-    assert html =~ "Последние действия"
+    assert html =~ "На модерации"
+    assert html =~ "Флаги"
+    refute html =~ "Последние аккаунты"
+
+    {:ok, _flagged_view, flagged_html} = live(conn, ~p"/admin?panel=queue&queue=flagged")
+    assert flagged_html =~ "Flagged Appeal Item"
+    refute flagged_html =~ "Admin Queue Item"
+
+    {:ok, _reports_view, reports_html} = live(conn, ~p"/admin?panel=reports")
+    assert reports_html =~ "Открытые репорты"
+
+    {:ok, _users_view, users_html} = live(conn, ~p"/admin?panel=users")
+    assert users_html =~ "Последние аккаунты"
 
     render_click(view, "admin_approve_listing", %{"listing_id" => pending_listing.id})
     assert Catalog.get_listing!(pending_listing.id).status == :active
@@ -127,8 +137,9 @@ defmodule FlashiWeb.ShellLiveTest do
     render_click(view, "admin_ban_user", %{"user_id" => seller.id})
     assert Accounts.get_user(seller.id).banned
 
-    refreshed_html = render(view)
-    assert refreshed_html =~ "Пользователь заблокирован"
+    {:ok, _audit_view, audit_html} = live(conn, ~p"/admin?panel=audit")
+    assert audit_html =~ "Последние действия"
+    assert audit_html =~ "Пользователь заблокирован"
   end
 
   test "user can report a listing and seller can submit an appeal", %{conn: conn} do
