@@ -10,6 +10,7 @@ defmodule FlashiWeb.ShellLiveTest do
   alias Flashi.Messaging
   alias Flashi.Notifications
   alias Flashi.Repo
+  alias Flashi.Trust
   alias FlashiWeb.UserAuth
 
   test "authenticated user can submit the listing form", %{conn: conn} do
@@ -330,6 +331,54 @@ defmodule FlashiWeb.ShellLiveTest do
     render_click(view, "toggle_notification_preference", %{"key" => "messages"})
 
     assert Accounts.notification_enabled?(Accounts.get_user(user.id), "messages")
+  end
+
+  test "chat thread lets seller mark sold and buyer confirm a deal", %{conn: conn} do
+    seller = user_fixture(%{email: "deal-seller-live@example.com", display_name: "Deal Seller"})
+    buyer = user_fixture(%{email: "deal-buyer-live@example.com", display_name: "Deal Buyer"})
+    category = category_fixture()
+
+    {:ok, listing} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "Nintendo Switch OLED",
+        "description" => "В чехле и с чеком",
+        "price" => "26000",
+        "price_type" => "fixed",
+        "condition" => "like_new",
+        "city" => "moscow"
+      })
+
+    assert {:ok, conversation} = Messaging.flash_interest(Catalog.get_listing!(listing.id), buyer)
+
+    seller_conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(seller)
+    buyer_conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(buyer)
+
+    {:ok, seller_view, seller_html} = live(seller_conn, ~p"/chats/#{conversation.id}")
+
+    assert seller_html =~ "Отметить как продано"
+
+    render_click(seller_view, "mark_listing_sold")
+
+    seller_after_mark = render(seller_view)
+    assert seller_after_mark =~ "Ожидает покупателя"
+    assert Catalog.get_listing!(listing.id).status == :sold
+
+    {:ok, buyer_view, buyer_html} = live(buyer_conn, ~p"/chats/#{conversation.id}")
+
+    assert buyer_html =~ "Подтвердить сделку"
+
+    render_click(buyer_view, "confirm_deal")
+
+    buyer_after_confirm = render(buyer_view)
+    assert buyer_after_confirm =~ "Подтверждена"
+
+    [deal] = Trust.list_user_deals(seller)
+    assert deal.status == :confirmed
+
+    {:ok, _profile_view, profile_html} = live(seller_conn, ~p"/profile")
+    assert profile_html =~ "Мои сделки"
+    assert profile_html =~ "Nintendo Switch OLED"
   end
 
   defp user_fixture(attrs \\ %{}) do

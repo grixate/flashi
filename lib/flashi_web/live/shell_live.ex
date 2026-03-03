@@ -3,7 +3,7 @@ defmodule FlashiWeb.ShellLive do
 
   use FlashiWeb, :live_view
 
-  alias Flashi.{Accounts, Catalog, Messaging, Notifications}
+  alias Flashi.{Accounts, Catalog, Messaging, Notifications, Trust}
   alias Flashi.Catalog.Listing
   alias Flashi.Messaging.Message
 
@@ -78,6 +78,7 @@ defmodule FlashiWeb.ShellLive do
        share_targets: Catalog.share_target_options(),
        chat_rows: [],
        conversation: nil,
+       conversation_deal: nil,
        conversation_counterpart: nil,
        conversation_listing_status: nil,
        conversation_title: nil,
@@ -94,6 +95,7 @@ defmodule FlashiWeb.ShellLive do
        notification_filter: "all",
        public_user: nil,
        public_user_follower_count: 0,
+       profile_deals: [],
        profile_listings: [],
        revision_form: nil,
        saved_searches: [],
@@ -173,8 +175,10 @@ defmodule FlashiWeb.ShellLive do
         :profile ->
           user = socket.assigns.current_user
 
-          {%{profile_listings: if(user, do: Catalog.list_user_listings(user), else: [])},
-           base_copy}
+          {%{
+             profile_deals: Trust.list_user_deals(user),
+             profile_listings: if(user, do: Catalog.list_user_listings(user), else: [])
+           }, base_copy}
 
         :settings ->
           {%{
@@ -456,6 +460,62 @@ defmodule FlashiWeb.ShellLive do
           {:error, _changeset} ->
             {:noreply, put_flash(socket, :error, "Не удалось обновить настройки уведомлений.")}
         end
+    end
+  end
+
+  def handle_event("mark_listing_sold", _params, socket) do
+    case socket.assigns do
+      %{current_user: nil} ->
+        {:noreply, redirect(socket, to: ~p"/login")}
+
+      %{current_user: user, conversation: conversation}
+      when not is_nil(user) and not is_nil(conversation) ->
+        case Trust.mark_listing_sold(conversation, user) do
+          {:ok, _deal} ->
+            {:noreply,
+             socket
+             |> refresh_chat_thread(conversation.id)
+             |> put_flash(:info, "Сделка отмечена как проданная. Ждём подтверждение покупателя.")}
+
+          {:error, :forbidden} ->
+            {:noreply, put_flash(socket, :error, "Только продавец может отметить сделку.")}
+
+          {:error, :listing_not_active} ->
+            {:noreply,
+             put_flash(socket, :error, "Сделку можно запустить только для активного лота.")}
+
+          {:error, %Ecto.Changeset{}} ->
+            {:noreply, put_flash(socket, :error, "Не удалось создать сделку.")}
+        end
+
+      _ ->
+        {:noreply, put_flash(socket, :error, "Диалог недоступен.")}
+    end
+  end
+
+  def handle_event("confirm_deal", _params, socket) do
+    case socket.assigns do
+      %{current_user: nil} ->
+        {:noreply, redirect(socket, to: ~p"/login")}
+
+      %{current_user: user, conversation_deal: deal, conversation: conversation}
+      when not is_nil(user) and not is_nil(deal) and not is_nil(conversation) ->
+        case Trust.confirm_deal(deal, user) do
+          {:ok, _deal} ->
+            {:noreply,
+             socket
+             |> refresh_chat_thread(conversation.id)
+             |> put_flash(:info, "Сделка подтверждена. Она появится в истории профиля.")}
+
+          {:error, :forbidden} ->
+            {:noreply, put_flash(socket, :error, "Только покупатель может подтвердить сделку.")}
+
+          {:error, :invalid_state} ->
+            {:noreply, put_flash(socket, :error, "Сделка уже закрыта или недоступна.")}
+        end
+
+      _ ->
+        {:noreply, put_flash(socket, :error, "Сделка недоступна.")}
     end
   end
 
@@ -1198,6 +1258,56 @@ defmodule FlashiWeb.ShellLive do
           </div>
 
           <div class="rounded-[32px] border border-border bg-surface p-5">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <p class="text-xs uppercase tracking-[0.22em] text-muted">Сделка</p>
+                <p class="mt-2 text-sm text-secondary">
+                  <%= deal_status_banner(@conversation_deal, @current_user) %>
+                </p>
+              </div>
+
+              <span
+                :if={@conversation_deal}
+                class="rounded-full border border-border px-3 py-1 text-xs text-secondary"
+              >
+                <%= deal_status_copy(@conversation_deal.status) %>
+              </span>
+            </div>
+
+            <div
+              :if={@conversation_deal}
+              class="mt-4 rounded-[20px] border border-border bg-elevated p-4"
+            >
+              <p class="text-sm font-medium text-primary">
+                <%= deal_party_label(@conversation_deal, @current_user) %>
+              </p>
+              <p class="mt-1 text-xs text-secondary">
+                <%= deal_timing_copy(@conversation_deal) %>
+              </p>
+            </div>
+
+            <div class="mt-4 flex flex-wrap gap-3">
+              <button
+                :if={can_mark_deal_sold?(@conversation, @conversation_deal, @current_user)}
+                type="button"
+                phx-click="mark_listing_sold"
+                class="sunrise-button px-4 py-3"
+              >
+                Отметить как продано
+              </button>
+
+              <button
+                :if={can_confirm_deal?(@conversation_deal, @current_user)}
+                type="button"
+                phx-click="confirm_deal"
+                class="sunrise-button px-4 py-3"
+              >
+                Подтвердить сделку
+              </button>
+            </div>
+          </div>
+
+          <div class="rounded-[32px] border border-border bg-surface p-5">
             <%= if @messages == [] do %>
               <p class="text-sm text-secondary">
                 Диалог открыт. Напишите первое сообщение, чтобы договориться о сделке.
@@ -1277,6 +1387,34 @@ defmodule FlashiWeb.ShellLive do
               />
               <button type="submit" class="sunrise-button w-full px-4 py-3">Сохранить профиль</button>
             </.form>
+          </div>
+
+          <div class="rounded-[32px] border border-border bg-surface p-5">
+            <div class="flex items-center justify-between gap-3">
+              <h2 class="text-lg font-semibold text-primary">Мои сделки</h2>
+              <span class="text-xs text-muted"><%= length(@profile_deals) %></span>
+            </div>
+            <%= if @profile_deals == [] do %>
+              <p class="mt-3 text-sm text-secondary">
+                Пока нет сделок. Они появятся после продажи и подтверждения в чате.
+              </p>
+            <% else %>
+              <div class="mt-4 space-y-3">
+                <div
+                  :for={deal <- @profile_deals}
+                  class="rounded-[24px] border border-border bg-elevated p-4"
+                >
+                  <div class="flex items-center justify-between gap-3">
+                    <p class="text-sm font-medium text-primary"><%= deal.listing.title %></p>
+                    <span class="text-xs text-secondary"><%= deal_status_copy(deal.status) %></span>
+                  </div>
+                  <p class="mt-2 text-xs text-secondary">
+                    <%= deal_party_label(deal, @current_user) %>
+                  </p>
+                  <p class="mt-1 text-xs text-muted"><%= deal_timing_copy(deal) %></p>
+                </div>
+              </div>
+            <% end %>
           </div>
 
           <div class="rounded-[32px] border border-border bg-surface p-5">
@@ -1908,6 +2046,7 @@ defmodule FlashiWeb.ShellLive do
         %{
           chat_rows: [],
           conversation: nil,
+          conversation_deal: nil,
           conversation_counterpart: nil,
           conversation_listing_status: nil,
           conversation_title: nil,
@@ -1923,6 +2062,7 @@ defmodule FlashiWeb.ShellLive do
         %{
           chat_rows: chat_rows,
           conversation: conversation,
+          conversation_deal: Trust.get_deal_by_conversation(conversation),
           conversation_counterpart: chat_counterpart_label(conversation, user),
           conversation_listing_status: listing_status_copy(conversation.listing.status),
           conversation_title: conversation.listing.title,
@@ -2008,6 +2148,60 @@ defmodule FlashiWeb.ShellLive do
 
   defp message_delivery_state(%{read_at: nil}), do: "Отправлено"
   defp message_delivery_state(_message), do: "Прочитано"
+
+  defp deal_status_copy(:pending_buyer_confirmation), do: "Ожидает покупателя"
+  defp deal_status_copy(:confirmed), do: "Подтверждена"
+  defp deal_status_copy(:unverified), do: "Без подтверждения"
+  defp deal_status_copy(_status), do: "Сделка"
+
+  defp deal_status_banner(nil, current_user) when not is_nil(current_user) do
+    "Продавец может отметить лот как проданный прямо в этом диалоге."
+  end
+
+  defp deal_status_banner(nil, _current_user), do: "Сделка ещё не начата."
+
+  defp deal_status_banner(
+         %{status: :pending_buyer_confirmation, buyer_id: buyer_id},
+         current_user
+       )
+       when not is_nil(current_user) and buyer_id == current_user.id,
+       do: "Продавец отметил лот как проданный. Подтвердите сделку, если товар передан."
+
+  defp deal_status_banner(%{status: :pending_buyer_confirmation}, _current_user),
+    do: "Сделка создана и ожидает подтверждение покупателя."
+
+  defp deal_status_banner(%{status: :confirmed}, _current_user),
+    do: "Сделка подтверждена обеими сторонами."
+
+  defp deal_status_banner(%{status: :unverified}, _current_user),
+    do: "Сделка завершена без подтверждения."
+
+  defp deal_party_label(%{seller_id: seller_id, buyer: buyer}, current_user)
+       when not is_nil(current_user) and seller_id == current_user.id,
+       do: "Покупатель: #{buyer.display_name || buyer.email || "Покупатель"}"
+
+  defp deal_party_label(%{seller: seller}, _current_user),
+    do: "Продавец: #{seller.display_name || seller.email || "Продавец"}"
+
+  defp deal_timing_copy(%{confirmed_at: %DateTime{} = confirmed_at}),
+    do: "Подтверждена #{chat_timestamp(confirmed_at)}"
+
+  defp deal_timing_copy(%{seller_marked_sold_at: %DateTime{} = marked_at}),
+    do: "Отмечена продавцом #{chat_timestamp(marked_at)}"
+
+  defp deal_timing_copy(_deal), do: "Статус сделки обновится после следующего шага."
+
+  defp can_mark_deal_sold?(conversation, nil, current_user)
+       when not is_nil(conversation) and not is_nil(current_user),
+       do: conversation.seller_id == current_user.id and conversation.listing.status == :active
+
+  defp can_mark_deal_sold?(_conversation, _deal, _current_user), do: false
+
+  defp can_confirm_deal?(%{status: :pending_buyer_confirmation, buyer_id: buyer_id}, current_user)
+       when not is_nil(current_user),
+       do: buyer_id == current_user.id
+
+  defp can_confirm_deal?(_deal, _current_user), do: false
 
   defp notification_path(%{data: %{"path" => path}}) when is_binary(path), do: path
   defp notification_path(_notification), do: nil

@@ -10,10 +10,6 @@ defmodule Flashi.Search do
   @moduledoc "Search and faceting boundary."
 end
 
-defmodule Flashi.Trust do
-  @moduledoc "Deals, ratings, and seller reputation boundary."
-end
-
 defmodule Flashi.Billing do
   @moduledoc "Payments, boosts, and monetization boundary."
 end

@@ -1,0 +1,77 @@
+defmodule Flashi.TrustTest do
+  use Flashi.DataCase, async: true
+
+  alias Flashi.Accounts.User
+  alias Flashi.Catalog
+  alias Flashi.Catalog.Category
+  alias Flashi.Messaging
+  alias Flashi.Repo
+  alias Flashi.Trust
+
+  test "seller can mark a listing sold and buyer can confirm the deal" do
+    seller = user_fixture(%{email: "trust-seller@example.com", display_name: "Trust Seller"})
+    buyer = user_fixture(%{email: "trust-buyer@example.com", display_name: "Trust Buyer"})
+    category = category_fixture()
+
+    {:ok, listing} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "Nintendo Switch OLED",
+        "description" => "Полный комплект, без следов использования",
+        "price" => "26000",
+        "price_type" => "fixed",
+        "condition" => "like_new",
+        "city" => "moscow"
+      })
+
+    listing = Catalog.get_listing!(listing.id)
+
+    assert {:ok, conversation} = Messaging.flash_interest(listing, buyer)
+    assert {:ok, deal} = Trust.mark_listing_sold(conversation, seller)
+
+    assert deal.status == :pending_buyer_confirmation
+    assert Catalog.get_listing!(listing.id).status == :sold
+
+    assert {:ok, confirmed_deal} = Trust.confirm_deal(deal, buyer)
+
+    assert confirmed_deal.status == :confirmed
+    assert [seller_deal] = Trust.list_user_deals(seller)
+    assert seller_deal.id == confirmed_deal.id
+
+    seller_after = Repo.get!(User, seller.id)
+    buyer_after = Repo.get!(User, buyer.id)
+
+    assert seller_after.deal_count == 1
+    assert seller_after.verified_deal_count == 1
+    assert buyer_after.deal_count == 1
+    assert buyer_after.verified_deal_count == 1
+  end
+
+  defp user_fixture(attrs) do
+    unique = System.unique_integer([:positive])
+
+    base_attrs = %{
+      email: "trust-user-#{unique}@example.com",
+      display_name: "Trust User #{unique}",
+      city: "moscow",
+      notification_preferences: Flashi.Accounts.default_notification_preferences()
+    }
+
+    %User{}
+    |> User.changeset(Map.merge(base_attrs, attrs))
+    |> Repo.insert!()
+  end
+
+  defp category_fixture do
+    unique = System.unique_integer([:positive])
+
+    %Category{}
+    |> Category.changeset(%{
+      name: "Trust Category #{unique}",
+      slug: "trust-category-#{unique}",
+      icon: "🤝",
+      sort_order: unique
+    })
+    |> Repo.insert!()
+  end
+end
