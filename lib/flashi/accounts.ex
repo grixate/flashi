@@ -39,7 +39,13 @@ defmodule Flashi.Accounts do
 
   @spec get_user(Ecto.UUID.t() | nil) :: User.t() | nil
   def get_user(nil), do: nil
-  def get_user(id), do: Repo.get(User, id)
+
+  def get_user(id) do
+    case Ecto.UUID.cast(id) do
+      {:ok, uuid} -> Repo.get(User, uuid)
+      :error -> nil
+    end
+  end
 
   @spec get_user_by_email(String.t() | nil) :: User.t() | nil
   def get_user_by_email(nil), do: nil
