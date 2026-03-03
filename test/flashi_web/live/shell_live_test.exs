@@ -138,6 +138,11 @@ defmodule FlashiWeb.ShellLiveTest do
     assert html =~ "Срочный разбор"
     assert html =~ "Проверить скоро"
     assert html =~ "Жалобы: 1"
+    assert html =~ "Срочные"
+    assert html =~ "Обычные"
+    assert html_counter_value(html, ~s(id="admin-priority-urgent")) >= 1
+    assert html_counter_value(html, ~s(id="admin-priority-review")) >= 1
+    assert html_counter_value(html, ~s(id="admin-priority-normal")) >= 0
     assert html_position(html, "Flagged Appeal Item") < html_position(html, "Admin Queue Item")
     refute html =~ "Последние аккаунты"
 
@@ -1207,6 +1212,16 @@ defmodule FlashiWeb.ShellLiveTest do
     case :binary.match(html, needle) do
       {position, _length} -> position
       :nomatch -> flunk("Expected #{inspect(needle)} to appear in HTML output")
+    end
+  end
+
+  defp html_counter_value(html, marker) do
+    pattern =
+      ~r/#{Regex.escape(marker)}[\s\S]*?<p class="mt-2 text-lg font-semibold text-primary">\s*(\d+)\s*<\/p>/
+
+    case Regex.run(pattern, html, capture: :all_but_first) do
+      [value] -> String.to_integer(value)
+      _ -> flunk("Expected a numeric counter after #{inspect(marker)}")
     end
   end
 end

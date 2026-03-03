@@ -1942,6 +1942,51 @@ defmodule FlashiWeb.ShellLive do
               />
             </div>
 
+            <div class="mt-4 grid grid-cols-3 gap-2">
+              <div
+                id="admin-priority-urgent"
+                class="rounded-[20px] border border-border bg-elevated px-4 py-3"
+              >
+                <p class="text-[11px] uppercase tracking-[0.22em] text-muted">Срочные</p>
+                <p class="mt-2 text-lg font-semibold text-primary">
+                  <%= admin_priority_count(
+                    @admin_moderation_queue,
+                    @admin_queue_filter,
+                    @admin_signal_filter,
+                    :urgent
+                  ) %>
+                </p>
+              </div>
+              <div
+                id="admin-priority-review"
+                class="rounded-[20px] border border-border bg-elevated px-4 py-3"
+              >
+                <p class="text-[11px] uppercase tracking-[0.22em] text-muted">Скоро</p>
+                <p class="mt-2 text-lg font-semibold text-primary">
+                  <%= admin_priority_count(
+                    @admin_moderation_queue,
+                    @admin_queue_filter,
+                    @admin_signal_filter,
+                    :review
+                  ) %>
+                </p>
+              </div>
+              <div
+                id="admin-priority-normal"
+                class="rounded-[20px] border border-border bg-elevated px-4 py-3"
+              >
+                <p class="text-[11px] uppercase tracking-[0.22em] text-muted">Обычные</p>
+                <p class="mt-2 text-lg font-semibold text-primary">
+                  <%= admin_priority_count(
+                    @admin_moderation_queue,
+                    @admin_queue_filter,
+                    @admin_signal_filter,
+                    :normal
+                  ) %>
+                </p>
+              </div>
+            </div>
+
             <%= if filtered_admin_moderation_queue(
               @admin_moderation_queue,
               @admin_queue_filter,
@@ -4703,6 +4748,12 @@ defmodule FlashiWeb.ShellLive do
 
   defp admin_queue_count(queue, queue_filter, signal_filter),
     do: queue |> filtered_admin_moderation_queue(queue_filter, signal_filter) |> length()
+
+  defp admin_priority_count(queue, queue_filter, signal_filter, priority) do
+    queue
+    |> filtered_admin_moderation_queue(queue_filter, signal_filter)
+    |> Enum.count(&(Admin.moderation_priority(&1) == priority))
+  end
 
   defp listing_matches_admin_signal?(listing, signal_filter) do
     signal_filter in admin_listing_signal_codes(listing)
