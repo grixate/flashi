@@ -3283,6 +3283,12 @@ defmodule FlashiWeb.ShellLive do
               <%= listing_status_copy(@listing.status) %>
             </span>
             <span
+              :if={(@listing.open_report_count || 0) > 0}
+              class="rounded-full border border-border px-2 py-1 text-[11px] text-secondary"
+            >
+              Жалобы: <%= @listing.open_report_count %>
+            </span>
+            <span
               :for={label <- moderation_labels}
               class="rounded-full border border-border px-2 py-1 text-[11px] text-secondary"
             >

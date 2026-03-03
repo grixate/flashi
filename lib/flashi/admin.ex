@@ -10,6 +10,7 @@ defmodule Flashi.Admin do
   alias Flashi.Accounts.User
   alias Flashi.Analytics
   alias Flashi.Catalog.Listing
+  alias Flashi.Moderation.Report
   alias Flashi.Notifications
   alias Flashi.Repo
   alias Flashi.Trust.Deal
@@ -40,11 +41,19 @@ defmodule Flashi.Admin do
 
   @spec list_moderation_queue() :: [Listing.t()]
   def list_moderation_queue do
-    Listing
-    |> where([listing], listing.status in ^@moderation_statuses)
-    |> order_by([listing], asc: listing.created_at)
-    |> preload([:user, :category])
-    |> Repo.all()
+    listings =
+      Listing
+      |> where([listing], listing.status in ^@moderation_statuses)
+      |> order_by([listing], asc: listing.created_at)
+      |> preload([:user, :category])
+      |> Repo.all()
+
+    report_counts = open_report_counts_by_listing(Enum.map(listings, & &1.id))
+
+    listings
+    |> Enum.map(fn listing ->
+      %{listing | open_report_count: Map.get(report_counts, listing.id, 0)}
+    end)
     |> Enum.sort_by(&{moderation_priority_rank(&1), &1.created_at || DateTime.utc_now()})
   end
 
@@ -54,11 +63,17 @@ defmodule Flashi.Admin do
     risk_level = moderation_risk_level(listing)
 
     cond do
+      (listing.open_report_count || 0) >= 2 ->
+        :urgent
+
       "blocked_keyword" in signal_codes ->
         :urgent
 
       risk_level == "high" ->
         :urgent
+
+      (listing.open_report_count || 0) >= 1 ->
+        :review
 
       listing.status == :flagged ->
         :review
@@ -248,6 +263,18 @@ defmodule Flashi.Admin do
   defp count_banned_users do
     from(user in User, where: user.banned == true)
     |> Repo.aggregate(:count, :id)
+  end
+
+  defp open_report_counts_by_listing([]), do: %{}
+
+  defp open_report_counts_by_listing(listing_ids) do
+    from(report in Report,
+      where: report.status == :open and report.listing_id in ^listing_ids,
+      group_by: report.listing_id,
+      select: {report.listing_id, count(report.id)}
+    )
+    |> Repo.all()
+    |> Map.new()
   end
 
   defp moderation_priority_rank(listing) do

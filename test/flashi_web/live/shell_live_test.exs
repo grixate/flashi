@@ -136,7 +136,8 @@ defmodule FlashiWeb.ShellLiveTest do
     assert html =~ "На модерации"
     assert html =~ "Флаги"
     assert html =~ "Срочный разбор"
-    assert html =~ "Обычный поток"
+    assert html =~ "Проверить скоро"
+    assert html =~ "Жалобы: 1"
     assert html_position(html, "Flagged Appeal Item") < html_position(html, "Admin Queue Item")
     refute html =~ "Последние аккаунты"
 
