@@ -1269,16 +1269,60 @@ defmodule FlashiWeb.ShellLive do
         </section>
 
         <section :if={@live_action == :notifications} class="space-y-4">
-          <div class="rounded-[32px] border border-border bg-elevated p-5">
+          <div class="rounded-[32px] border border-border bg-surface p-5">
+            <.profile_identity_badge user={@current_user} count={@notification_count} />
+
+            <p class="mt-4 text-center text-sm text-secondary"><%= @page_copy.subtitle %></p>
+            <p class="mt-2 text-center text-xs font-medium text-muted">
+              Фильтр: <%= notification_filter_label(@notification_filter) %>
+            </p>
+
+            <div class="mt-6 grid grid-cols-3 gap-3">
+              <.profile_action_tile
+                title="Срочные"
+                subtitle={
+                  Integer.to_string(
+                    action_required_notification_count(
+                      filtered_notifications(@notifications, @notification_filter),
+                      @current_user
+                    )
+                  )
+                }
+                href="#notifications-priority"
+                emphasized
+              />
+              <.profile_action_tile
+                title="Новые"
+                subtitle={
+                  Integer.to_string(
+                    length(unread_notifications(@notifications, @notification_filter))
+                  )
+                }
+                href="#notifications-updates"
+              />
+              <.profile_action_tile
+                title="Фильтр"
+                subtitle={notification_filter_label(@notification_filter)}
+                href="#notifications-filters"
+              />
+            </div>
+
+            <button
+              type="button"
+              phx-click="mark_all_notifications_read"
+              class="mt-5 w-full rounded-[20px] border border-border px-3 py-3 text-xs font-medium text-secondary"
+            >
+              Прочитать всё
+            </button>
+          </div>
+
+          <div id="notifications-filters" class="rounded-[32px] border border-border bg-surface p-5">
             <div class="flex items-center justify-between gap-3">
-              <p class="text-sm leading-6 text-secondary"><%= @page_copy.subtitle %></p>
-              <button
-                type="button"
-                phx-click="mark_all_notifications_read"
-                class="rounded-[20px] border border-border px-3 py-2 text-xs text-secondary"
-              >
-                Прочитать всё
-              </button>
+              <div>
+                <p class="text-xs uppercase tracking-[0.22em] text-muted">Лента событий</p>
+                <h2 class="mt-2 text-lg font-semibold text-primary">Фильтры уведомлений</h2>
+              </div>
+              <span class="text-xs text-secondary">По типу</span>
             </div>
 
             <div class="mt-4 flex flex-wrap gap-2">
@@ -1291,7 +1335,7 @@ defmodule FlashiWeb.ShellLive do
                   "rounded-full px-3 py-2 text-xs font-medium transition",
                   @notification_filter == value &&
                     "bg-gradient-to-r from-sunriseFrom to-sunriseTo text-white",
-                  @notification_filter != value && "border border-border bg-surface text-secondary"
+                  @notification_filter != value && "border border-border bg-elevated text-secondary"
                 ]}
               >
                 <%= label %>
@@ -1306,48 +1350,94 @@ defmodule FlashiWeb.ShellLive do
           <% else %>
             <div
               :if={
-                action_required_notification_summary_copy(
+                action_required_notifications(
                   filtered_notifications(@notifications, @notification_filter),
                   @current_user
-                )
+                ) != []
               }
-              class="rounded-[28px] border border-border bg-surface p-4"
+              id="notifications-priority"
+              class="rounded-[32px] border border-border bg-surface p-5"
             >
-              <p class="text-xs font-semibold uppercase tracking-[0.22em] text-muted">
-                <%= action_required_notification_summary_copy(
+              <div class="flex items-center justify-between gap-3">
+                <div>
+                  <p class="text-xs font-semibold uppercase tracking-[0.22em] text-muted">
+                    <%= action_required_notification_summary_copy(
+                      filtered_notifications(@notifications, @notification_filter),
+                      @current_user
+                    ) %>
+                  </p>
+                  <p class="mt-2 text-sm text-secondary">
+                    Важные уведомления уже содержат следующий шаг прямо в карточке.
+                  </p>
+                </div>
+                <span class="rounded-full bg-urgency px-2 py-1 text-[11px] font-semibold text-white">
+                  <%= length(
+                    action_required_notifications(
+                      filtered_notifications(@notifications, @notification_filter),
+                      @current_user
+                    )
+                  ) %>
+                </span>
+              </div>
+
+              <div class="mt-4 space-y-3">
+                <.notification_card
+                  :for={
+                    notification <-
+                      action_required_notifications(
+                        filtered_notifications(@notifications, @notification_filter),
+                        @current_user
+                      )
+                  }
+                  notification={notification}
+                  current_user={@current_user}
+                />
+              </div>
+            </div>
+
+            <div
+              :if={
+                notification_backlog(
                   filtered_notifications(@notifications, @notification_filter),
                   @current_user
-                ) %>
-              </p>
-              <p class="mt-2 text-sm text-secondary">
-                Важные уведомления уже содержат следующий шаг прямо в карточке.
-              </p>
-            </div>
-            <%= if unread_notifications(@notifications, @notification_filter) != [] do %>
-              <div class="rounded-[32px] border border-border bg-surface p-5">
-                <p class="text-xs uppercase tracking-[0.22em] text-muted">Новые</p>
-                <div class="mt-4 space-y-3">
-                  <.notification_card
-                    :for={notification <- unread_notifications(@notifications, @notification_filter)}
-                    notification={notification}
-                    current_user={@current_user}
-                  />
+                ) != []
+              }
+              id="notifications-updates"
+              class="rounded-[32px] border border-border bg-surface p-5"
+            >
+              <div class="flex items-center justify-between gap-3">
+                <div>
+                  <p class="text-xs font-semibold uppercase tracking-[0.22em] text-muted">
+                    Остальные обновления
+                  </p>
+                  <p class="mt-2 text-sm text-secondary">
+                    Все непрочитанные и архивные уведомления без срочного действия.
+                  </p>
                 </div>
+                <span class="text-xs text-muted">
+                  <%= length(
+                    notification_backlog(
+                      filtered_notifications(@notifications, @notification_filter),
+                      @current_user
+                    )
+                  ) %>
+                </span>
               </div>
-            <% end %>
 
-            <%= if read_notifications(@notifications, @notification_filter) != [] do %>
-              <div class="rounded-[32px] border border-border bg-surface p-5">
-                <p class="text-xs uppercase tracking-[0.22em] text-muted">Ранее</p>
-                <div class="mt-4 space-y-3">
-                  <.notification_card
-                    :for={notification <- read_notifications(@notifications, @notification_filter)}
-                    notification={notification}
-                    current_user={@current_user}
-                  />
-                </div>
+              <div class="mt-4 space-y-3">
+                <.notification_card
+                  :for={
+                    notification <-
+                      notification_backlog(
+                        filtered_notifications(@notifications, @notification_filter),
+                        @current_user
+                      )
+                  }
+                  notification={notification}
+                  current_user={@current_user}
+                />
               </div>
-            <% end %>
+            </div>
           <% end %>
         </section>
 
@@ -3371,6 +3461,18 @@ defmodule FlashiWeb.ShellLive do
 
   defp action_required_notification_count(_notifications, _current_user), do: 0
 
+  defp action_required_notifications(notifications, current_user) when is_list(notifications) do
+    Enum.filter(notifications, &(not is_nil(notification_action_copy(&1, current_user))))
+  end
+
+  defp action_required_notifications(_notifications, _current_user), do: []
+
+  defp notification_backlog(notifications, current_user) when is_list(notifications) do
+    Enum.reject(notifications, &(not is_nil(notification_action_copy(&1, current_user))))
+  end
+
+  defp notification_backlog(_notifications, _current_user), do: []
+
   defp notification_path(%{data: %{"path" => path}}) when is_binary(path), do: path
   defp notification_path(_notification), do: nil
 
@@ -3389,6 +3491,13 @@ defmodule FlashiWeb.ShellLive do
     ]
   end
 
+  defp notification_filter_label(filter) do
+    notification_filter_options()
+    |> Enum.find_value("Все", fn {value, label} ->
+      if value == filter, do: label, else: nil
+    end)
+  end
+
   defp filtered_notifications(notifications, filter) do
     Enum.filter(notifications, &notification_matches_filter?(&1, filter))
   end
@@ -3397,12 +3506,6 @@ defmodule FlashiWeb.ShellLive do
     notifications
     |> filtered_notifications(filter)
     |> Enum.filter(&is_nil(&1.read_at))
-  end
-
-  defp read_notifications(notifications, filter) do
-    notifications
-    |> filtered_notifications(filter)
-    |> Enum.reject(&is_nil(&1.read_at))
   end
 
   defp notification_matches_filter?(_notification, "all"), do: true

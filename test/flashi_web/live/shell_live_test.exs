@@ -892,6 +892,8 @@ defmodule FlashiWeb.ShellLiveTest do
 
     {:ok, _view, html} = live(buyer_conn, ~p"/notifications")
 
+    assert html =~ "Фильтры уведомлений"
+    assert html =~ "Срочные"
     assert html =~ "Нужен ваш шаг: 1"
     assert html =~ "Следующий шаг: Подтвердите сделку в чате."
   end
@@ -938,6 +940,8 @@ defmodule FlashiWeb.ShellLiveTest do
 
     {:ok, view, html} = live(buyer_conn, ~p"/notifications")
 
+    assert html =~ "Фильтры уведомлений"
+    assert html =~ "Срочные"
     assert html =~ "Оцените продавца"
     assert html =~ "Нужен ваш шаг: 2"
     assert html =~ "Следующий шаг: Откройте чат и оцените продавца."
