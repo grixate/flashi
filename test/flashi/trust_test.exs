@@ -308,6 +308,7 @@ defmodule Flashi.TrustTest do
     assert refreshed_deal.status == :unverified
     assert seller_after.deal_count == 1
     assert buyer_after.deal_count == 1
+    assert hd(Notifications.list_notifications(seller)).type == :deal_auto_closed
     assert hd(Notifications.list_notifications(buyer)).type == :deal_unverified
   end
 

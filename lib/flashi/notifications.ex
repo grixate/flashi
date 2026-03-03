@@ -316,6 +316,24 @@ defmodule Flashi.Notifications do
     })
   end
 
+  @spec notify_deal_auto_closed(Deal.t()) ::
+          {:ok, Notification.t() | :disabled} | {:error, Ecto.Changeset.t()}
+  def notify_deal_auto_closed(%Deal{} = deal) do
+    create_notification_if_enabled(deal.seller_id, "deal_updates", %{
+      user_id: deal.seller_id,
+      type: :deal_auto_closed,
+      title: "Сделка закрыта автоматически",
+      body:
+        "Flashi автоматически закрыл сделку по объявлению «#{deal.listing.title}», потому что покупатель не подтвердил её за 24 часа.",
+      data: %{
+        "deal_id" => deal.id,
+        "conversation_id" => deal.conversation_id,
+        "listing_id" => deal.listing_id,
+        "path" => "/chats/#{deal.conversation_id}"
+      }
+    })
+  end
+
   @spec notify_deal_reminder(Deal.t()) ::
           {:ok, Notification.t() | :disabled} | {:error, Ecto.Changeset.t()}
   def notify_deal_reminder(%Deal{} = deal) do

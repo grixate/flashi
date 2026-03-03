@@ -159,7 +159,15 @@ defmodule Flashi.Trust do
 
   @spec finalize_unverified(Deal.t(), User.t()) ::
           {:ok, Deal.t()} | {:error, :forbidden | :invalid_state}
-  def finalize_unverified(%Deal{} = deal, %User{} = seller) do
+  @spec finalize_unverified(Deal.t(), User.t(), keyword()) ::
+          {:ok, Deal.t()} | {:error, :forbidden | :invalid_state}
+  def finalize_unverified(%Deal{} = deal, %User{} = seller, opts \\ []) do
+    auto_closed? = Keyword.get(opts, :source) == :system_timeout
+
+    do_finalize_unverified(deal, seller, auto_closed?)
+  end
+
+  defp do_finalize_unverified(%Deal{} = deal, %User{} = seller, auto_closed?) do
     cond do
       deal.seller_id != seller.id ->
         {:error, :forbidden}
@@ -187,6 +195,7 @@ defmodule Flashi.Trust do
         |> case do
           {:ok, updated_deal} ->
             _ = Notifications.notify_deal_unverified(updated_deal)
+            maybe_notify_deal_auto_closed(updated_deal, auto_closed?)
             enqueue_deal_rating_prompt(updated_deal)
             {:ok, updated_deal}
 
@@ -335,6 +344,13 @@ defmodule Flashi.Trust do
 
     :ok
   end
+
+  defp maybe_notify_deal_auto_closed(%Deal{} = deal, true) do
+    _ = Notifications.notify_deal_auto_closed(deal)
+    :ok
+  end
+
+  defp maybe_notify_deal_auto_closed(_deal, false), do: :ok
 
   defp reminder_on_cooldown?(%Deal{buyer_reminded_at: nil}), do: false
 

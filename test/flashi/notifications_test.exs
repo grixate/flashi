@@ -180,6 +180,41 @@ defmodule Flashi.NotificationsTest do
     assert confirmed_deal.status == :confirmed
   end
 
+  test "automatic timeout close notifies the seller separately" do
+    seller =
+      user_fixture(%{
+        email: "seller-auto-close-notify@example.com",
+        display_name: "Auto Close Seller"
+      })
+
+    buyer =
+      user_fixture(%{
+        email: "buyer-auto-close-notify@example.com",
+        display_name: "Auto Close Buyer"
+      })
+
+    category = category_fixture()
+    listing = listing_fixture(seller, category)
+
+    Notifications.mark_all_read(seller)
+    Notifications.mark_all_read(buyer)
+
+    assert {:ok, conversation} = Messaging.flash_interest(listing, buyer)
+    Notifications.mark_all_read(seller)
+
+    assert {:ok, deal} = Trust.mark_listing_sold(conversation, seller)
+    Notifications.mark_all_read(seller)
+    Notifications.mark_all_read(buyer)
+
+    assert :ok =
+             Flashi.Workers.CloseStalePendingDeal.perform(%Oban.Job{
+               args: %{"deal_id" => deal.id}
+             })
+
+    assert hd(Notifications.list_notifications(seller)).type == :deal_auto_closed
+    assert hd(Notifications.list_notifications(buyer)).type == :deal_unverified
+  end
+
   test "followers receive a notification when a seller posts a new approved listing" do
     seller =
       user_fixture(%{email: "seller-followed@example.com", display_name: "Followed Seller"})

@@ -88,7 +88,7 @@ defmodule Flashi.Workers.CloseStalePendingDeal do
         :ok
 
       %{status: :pending_buyer_confirmation, seller: seller} = deal when not is_nil(seller) ->
-        case Trust.finalize_unverified(deal, seller) do
+        case Trust.finalize_unverified(deal, seller, source: :system_timeout) do
           {:ok, _updated_deal} -> :ok
           {:error, :invalid_state} -> :ok
           {:error, :forbidden} -> :ok
