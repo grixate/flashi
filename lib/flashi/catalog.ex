@@ -7,6 +7,7 @@ defmodule Flashi.Catalog do
   import Ecto.Query, warn: false
 
   alias Flashi.Catalog.{Category, Listing, ListingRevision, ShareEvent}
+  alias Flashi.Notifications
   alias Flashi.Repo
 
   @blocked_keywords ~w(закладка мефедрон пистолет автомат боеприпасы)
@@ -401,6 +402,14 @@ defmodule Flashi.Catalog do
           moderation_risk_score: moderation_result.risk_score
         })
         |> Repo.update()
+        |> case do
+          {:ok, updated_listing} ->
+            _ = Notifications.notify_listing_flagged(updated_listing)
+            {:ok, updated_listing}
+
+          {:error, changeset} ->
+            {:error, changeset}
+        end
       else
         approve_listing(listing, moderation_result)
       end
@@ -456,6 +465,14 @@ defmodule Flashi.Catalog do
       listing
       |> change(%{status: :expired})
       |> Repo.update()
+      |> case do
+        {:ok, updated_listing} ->
+          _ = Notifications.notify_listing_expired(updated_listing)
+          {:ok, updated_listing}
+
+        {:error, changeset} ->
+          {:error, changeset}
+      end
     else
       {:ok, listing}
     end
@@ -697,6 +714,7 @@ defmodule Flashi.Catalog do
     |> case do
       {:ok, updated_listing} ->
         enqueue_expiration(updated_listing, expires_at)
+        _ = Notifications.notify_listing_approved(updated_listing)
         {:ok, updated_listing}
 
       {:error, changeset} ->

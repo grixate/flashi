@@ -1,5 +1,5 @@
 defmodule FlashiWeb.ShellLiveTest do
-  use FlashiWeb.ConnCase, async: true
+  use FlashiWeb.ConnCase, async: false
 
   import Phoenix.LiveViewTest
 
@@ -119,6 +119,43 @@ defmodule FlashiWeb.ShellLiveTest do
 
     assert html =~ "Новый интерес"
     assert html =~ "Buyer Bell"
+  end
+
+  test "chat thread shows sent state after posting a message", %{conn: conn} do
+    seller = user_fixture(%{email: "seller-read-live@example.com", display_name: "Seller Read"})
+    buyer = user_fixture(%{email: "buyer-read-live@example.com", display_name: "Buyer Read"})
+    category = category_fixture()
+
+    {:ok, listing} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "Steam Deck OLED",
+        "description" => "Отличное состояние, полный комплект",
+        "price" => "52000",
+        "price_type" => "fixed",
+        "condition" => "like_new",
+        "city" => "moscow"
+      })
+
+    buyer_conn = conn |> init_test_session(%{}) |> UserAuth.log_in_user(buyer)
+
+    {:ok, buyer_listing_view, _html} = live(buyer_conn, ~p"/listings/#{listing.id}")
+    render_click(buyer_listing_view, "flash_interest", %{"listing_id" => listing.id})
+
+    chat_path =
+      case assert_redirect(buyer_listing_view) do
+        {path, _flash} -> path
+        path -> path
+      end
+
+    {:ok, buyer_chat_view, buyer_chat_html} = live(buyer_conn, chat_path)
+    assert buyer_chat_html =~ "Диалог открыт"
+
+    render_submit(buyer_chat_view, "send_message", %{
+      "message" => %{"body" => "Могу забрать сегодня"}
+    })
+
+    assert render(buyer_chat_view) =~ "Отправлено"
   end
 
   defp user_fixture(attrs \\ %{}) do

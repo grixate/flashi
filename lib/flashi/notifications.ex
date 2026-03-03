@@ -5,6 +5,7 @@ defmodule Flashi.Notifications do
 
   import Ecto.Query, warn: false
 
+  alias Flashi.Catalog.Listing
   alias Flashi.Messaging.{Conversation, Message}
   alias Flashi.Notifications.Notification
   alias Flashi.Repo
@@ -15,7 +16,10 @@ defmodule Flashi.Notifications do
   def list_notifications(user) do
     Notification
     |> where([notification], notification.user_id == ^user.id)
-    |> order_by([notification], asc: is_nil(notification.read_at), desc: notification.inserted_at)
+    |> order_by([notification],
+      desc: is_nil(notification.read_at),
+      desc: notification.inserted_at
+    )
     |> preload([:actor_user])
     |> Repo.all()
   end
@@ -82,6 +86,51 @@ defmodule Flashi.Notifications do
         "conversation_id" => conversation.id,
         "listing_id" => conversation.listing_id,
         "path" => "/chats/#{conversation.id}"
+      }
+    })
+  end
+
+  @spec notify_listing_approved(Listing.t()) ::
+          {:ok, Notification.t()} | {:error, Ecto.Changeset.t()}
+  def notify_listing_approved(%Listing{} = listing) do
+    create_notification(%{
+      user_id: listing.user_id,
+      type: :listing_approved,
+      title: "Объявление одобрено",
+      body: "Объявление «#{listing.title}» прошло модерацию и попало в ленту.",
+      data: %{
+        "listing_id" => listing.id,
+        "path" => "/listings/#{listing.id}/pending"
+      }
+    })
+  end
+
+  @spec notify_listing_flagged(Listing.t()) ::
+          {:ok, Notification.t()} | {:error, Ecto.Changeset.t()}
+  def notify_listing_flagged(%Listing{} = listing) do
+    create_notification(%{
+      user_id: listing.user_id,
+      type: :listing_flagged,
+      title: "Объявление на проверке",
+      body: "Объявление «#{listing.title}» было отмечено и скрыто до ручной проверки.",
+      data: %{
+        "listing_id" => listing.id,
+        "path" => "/listings/#{listing.id}/pending"
+      }
+    })
+  end
+
+  @spec notify_listing_expired(Listing.t()) ::
+          {:ok, Notification.t()} | {:error, Ecto.Changeset.t()}
+  def notify_listing_expired(%Listing{} = listing) do
+    create_notification(%{
+      user_id: listing.user_id,
+      type: :listing_expired,
+      title: "Срок объявления истёк",
+      body: "Объявление «#{listing.title}» снято с ленты. Его можно переопубликовать.",
+      data: %{
+        "listing_id" => listing.id,
+        "path" => "/listings/#{listing.id}/pending"
       }
     })
   end

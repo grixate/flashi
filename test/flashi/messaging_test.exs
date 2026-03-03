@@ -27,6 +27,29 @@ defmodule Flashi.MessagingTest do
     assert length(Messaging.list_messages(refreshed_conversation)) == 1
   end
 
+  test "mark_conversation_read marks incoming messages as read" do
+    seller = user_fixture(%{email: "seller-read@example.com"})
+    buyer = user_fixture(%{email: "buyer-read@example.com"})
+    category = category_fixture()
+    listing = listing_fixture(seller, category)
+
+    assert {:ok, conversation} = Messaging.flash_interest(listing, buyer)
+
+    assert {:ok, message} =
+             Messaging.create_message(conversation, buyer, %{"body" => "Заберу сегодня"})
+
+    seller_conversation = Messaging.get_conversation_for_user(conversation.id, seller)
+
+    assert Messaging.unread_count(seller_conversation, seller) == 1
+    assert Messaging.get_message(message.id).read_at == nil
+
+    assert {:ok, refreshed_conversation} =
+             Messaging.mark_conversation_read(seller_conversation, seller)
+
+    assert Messaging.unread_count(refreshed_conversation, seller) == 0
+    assert Messaging.get_message(message.id).read_at
+  end
+
   defp user_fixture(attrs) do
     unique = System.unique_integer([:positive])
 

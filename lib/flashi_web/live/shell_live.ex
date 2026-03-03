@@ -418,12 +418,17 @@ defmodule FlashiWeb.ShellLive do
   end
 
   @impl true
-  def handle_info({:conversation_updated, _conversation_id}, socket) do
-    if socket.assigns.live_action == :chats and socket.assigns.current_user do
-      {conversations, chat_rows} = chat_assigns(socket.assigns.current_user)
-      {:noreply, assign(socket, conversations: conversations, chat_rows: chat_rows)}
-    else
-      {:noreply, socket}
+  def handle_info({:conversation_updated, conversation_id}, socket) do
+    case socket.assigns do
+      %{live_action: :chats, current_user: current_user} when not is_nil(current_user) ->
+        {conversations, chat_rows} = chat_assigns(current_user)
+        {:noreply, assign(socket, conversations: conversations, chat_rows: chat_rows)}
+
+      %{live_action: :chat_thread, conversation: %{id: ^conversation_id}} ->
+        {:noreply, refresh_chat_thread(socket, conversation_id)}
+
+      _ ->
+        {:noreply, socket}
     end
   end
 
@@ -1301,7 +1306,7 @@ defmodule FlashiWeb.ShellLive do
           @message.sender_id == @current_user.id && "text-orange-100",
           @message.sender_id != @current_user.id && "text-secondary"
         ]}>
-          <%= message_timestamp(@message.inserted_at) %>
+          <%= message_meta_copy(@message, @current_user) %>
         </p>
       </div>
     </div>
@@ -1586,6 +1591,19 @@ defmodule FlashiWeb.ShellLive do
   end
 
   defp message_timestamp(timestamp), do: chat_timestamp(timestamp)
+
+  defp message_meta_copy(message, current_user) do
+    sent_at = message_timestamp(message.inserted_at)
+
+    if message.sender_id == current_user.id do
+      "#{sent_at} • #{message_delivery_state(message)}"
+    else
+      sent_at
+    end
+  end
+
+  defp message_delivery_state(%{read_at: nil}), do: "Отправлено"
+  defp message_delivery_state(_message), do: "Прочитано"
 
   defp notification_path(%{data: %{"path" => path}}) when is_binary(path), do: path
   defp notification_path(_notification), do: nil

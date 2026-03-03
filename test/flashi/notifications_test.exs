@@ -13,6 +13,7 @@ defmodule Flashi.NotificationsTest do
     buyer = user_fixture(%{email: "buyer-notify@example.com", display_name: "Buyer Notify"})
     category = category_fixture()
     listing = listing_fixture(seller, category)
+    Notifications.mark_all_read(seller)
 
     assert {:ok, conversation} = Messaging.flash_interest(listing, buyer)
 
@@ -33,6 +34,41 @@ defmodule Flashi.NotificationsTest do
 
     assert Notifications.unread_count(buyer) == 1
     assert hd(buyer_notifications).title == "Новое сообщение"
+  end
+
+  test "listing moderation and expiration create seller lifecycle notifications" do
+    seller =
+      user_fixture(%{email: "seller-lifecycle@example.com", display_name: "Lifecycle Seller"})
+
+    category = category_fixture()
+
+    approved_listing = listing_fixture(seller, category)
+
+    assert Enum.any?(Notifications.list_notifications(seller), &(&1.type == :listing_approved))
+
+    Notifications.mark_all_read(seller)
+
+    assert {:ok, _expired_listing} = Catalog.expire_listing(approved_listing)
+
+    notifications_after_expiry = Notifications.list_notifications(seller)
+    assert hd(notifications_after_expiry).type == :listing_expired
+    assert Notifications.unread_count(seller) == 1
+
+    Notifications.mark_all_read(seller)
+
+    {:ok, flagged_listing} =
+      Catalog.create_listing(seller, %{
+        "category_id" => category.id,
+        "title" => "Пистолет",
+        "description" => "Коллекционный пистолет",
+        "price" => "5000",
+        "price_type" => "fixed",
+        "condition" => "used",
+        "city" => "moscow"
+      })
+
+    assert Catalog.get_listing!(flagged_listing.id).status == :flagged
+    assert hd(Notifications.list_notifications(seller)).type == :listing_flagged
   end
 
   defp user_fixture(attrs) do
