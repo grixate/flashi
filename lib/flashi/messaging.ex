@@ -22,7 +22,7 @@ defmodule Flashi.Messaging do
       desc: conversation.last_message_at,
       desc: conversation.inserted_at
     )
-    |> preload([:listing, :buyer, :seller])
+    |> preload([listing: :category, buyer: [], seller: []])
     |> Repo.all()
   end
 
@@ -39,7 +39,7 @@ defmodule Flashi.Messaging do
           conversation.id == ^uuid and
             (conversation.buyer_id == ^user.id or conversation.seller_id == ^user.id)
         )
-        |> preload([:listing, :buyer, :seller])
+        |> preload([listing: :category, buyer: [], seller: []])
         |> Repo.one()
 
       :error ->
@@ -248,7 +248,7 @@ defmodule Flashi.Messaging do
       [conversation],
       conversation.listing_id == ^listing_id and conversation.buyer_id == ^buyer_id
     )
-    |> preload([:listing, :buyer, :seller])
+    |> preload([listing: :category, buyer: [], seller: []])
     |> Repo.one()
   end
 

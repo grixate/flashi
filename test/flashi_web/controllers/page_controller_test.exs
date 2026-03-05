@@ -6,7 +6,6 @@ defmodule FlashiWeb.PageControllerTest do
 
     html = html_response(conn, 200)
 
-    assert html =~ "Категории"
     assert html =~ "Здесь пока пусто"
     assert html =~ "network-status-banner"
   end

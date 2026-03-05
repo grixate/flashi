@@ -15,6 +15,8 @@
     --color-sunrise-to: #f09819;
     --color-urgency: #fe5145;
     --color-success: #10b981;
+    --color-accent-warm: #f2a265;
+    --color-chat-sent: rgba(255, 81, 47, 0.15);
   }
 
   html[data-theme="light"] {
@@ -48,5 +50,24 @@
 
   .card-shadow {
     box-shadow: 0 10px 35px rgba(0, 0, 0, 0.4);
+  }
+
+  .scrim-top {
+    @apply bg-gradient-to-b from-black/70 via-black/30 to-transparent;
+  }
+
+  .scrim-bottom {
+    @apply bg-gradient-to-t from-black/75 via-black/40 to-transparent;
+  }
+
+  .flash-glow {
+    box-shadow: 0 0 20px rgba(255, 81, 47, 0.4);
+  }
+
+  .firewatch-text {
+    background: linear-gradient(to right, #cb2d3e, #ef473a);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
   }
 }

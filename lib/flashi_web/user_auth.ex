@@ -134,7 +134,7 @@ defmodule FlashiWeb.UserAuth do
     cond do
       user && not is_nil(user.theme) -> Atom.to_string(user.theme)
       is_binary(session_theme) and session_theme != "" -> session_theme
-      true -> "dark"
+      true -> "light"
     end
   end
 end

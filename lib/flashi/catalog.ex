@@ -507,6 +507,13 @@ defmodule Flashi.Catalog do
 
   @spec listing_card(Listing.t()) :: map()
   def listing_card(%Listing{} = listing) do
+    category_slug =
+      if Ecto.assoc_loaded?(listing.category) && listing.category,
+        do: listing.category.slug,
+        else: "other"
+
+    seller = if Ecto.assoc_loaded?(listing.user), do: listing.user, else: nil
+
     %{
       id: listing.id,
       title: listing.title,
@@ -515,9 +522,55 @@ defmodule Flashi.Catalog do
       location: location_label(listing),
       timer: countdown_label(listing),
       badge: badge_label(listing),
-      status: listing.status
+      status: listing.status,
+      image_url: category_placeholder_url(category_slug),
+      seller_name: (seller && seller.display_name) || "Продавец",
+      seller_rating: seller && seller.average_rating,
+      seller_initials: seller_initials(seller)
     }
   end
+
+  @doc "Returns a stock placeholder image URL for a given category slug."
+  @spec category_placeholder_url(String.t()) :: String.t()
+  def category_placeholder_url(slug) do
+    query =
+      case slug do
+        "electronics" -> "electronics+gadgets"
+        "computers" -> "laptop+computer"
+        "phones" -> "smartphone"
+        "photo-video" -> "camera+photography"
+        "audio" -> "headphones+audio"
+        "gaming" -> "gaming+console"
+        "clothing" -> "clothing+fashion"
+        "kids" -> "kids+toys"
+        "furniture" -> "furniture+chair"
+        "appliances" -> "home+appliance"
+        "home-garden" -> "home+garden"
+        "sports" -> "sports+outdoor"
+        "beauty" -> "beauty+cosmetics"
+        "hobbies" -> "hobby+craft"
+        "books" -> "books+reading"
+        "music" -> "musical+instrument"
+        "auto-parts" -> "auto+parts"
+        "bikes" -> "bicycle+scooter"
+        "pets" -> "pets+animals"
+        _ -> "marketplace+items"
+      end
+
+    "https://source.unsplash.com/400x700/?#{query}"
+  end
+
+  defp seller_initials(nil), do: "?"
+
+  defp seller_initials(%{display_name: name}) when is_binary(name) and name != "" do
+    name
+    |> String.split(~r/\s+/, parts: 2)
+    |> Enum.map(&String.first/1)
+    |> Enum.join()
+    |> String.upcase()
+  end
+
+  defp seller_initials(_), do: "?"
 
   @spec format_price(integer() | nil, atom() | nil) :: String.t()
   def format_price(_price, :free), do: "Бесплатно"

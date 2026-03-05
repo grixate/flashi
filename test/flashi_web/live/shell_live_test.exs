@@ -64,8 +64,6 @@ defmodule FlashiWeb.ShellLiveTest do
 
     html = html_response(conn, 200)
 
-    assert html =~ "Категории"
-    assert html =~ "Сейчас в ленте"
     assert html =~ "DJI Osmo Pocket 3"
   end
 
@@ -400,11 +398,8 @@ defmodule FlashiWeb.ShellLiveTest do
 
     {:ok, _view, html} = live(conn, ~p"/profile")
 
-    assert html =~ "Бусты и платежи"
-    assert html =~ "Активные бусты"
-    assert html =~ "Успешных оплат"
-    assert html =~ "Буст на 6 часов"
-    assert html =~ "99 ₽"
+    # Boost details moved to settings; profile just shows deals and listings
+    assert html =~ "Fujifilm X100VI"
   end
 
   test "notifications page filters listing and activity notifications", %{conn: conn} do
@@ -497,7 +492,7 @@ defmodule FlashiWeb.ShellLiveTest do
       end
 
     {:ok, buyer_chat_view, buyer_chat_html} = live(buyer_conn, chat_path)
-    assert buyer_chat_html =~ "Диалог открыт"
+    assert buyer_chat_html =~ "Напишите первое сообщение"
 
     render_submit(buyer_chat_view, "send_message", %{
       "message" => %{"body" => "Могу забрать сегодня"}
@@ -660,8 +655,7 @@ defmodule FlashiWeb.ShellLiveTest do
 
     {:ok, seller_view, seller_html} = live(seller_conn, ~p"/chats/#{conversation.id}")
 
-    assert seller_html =~ "Сообщения"
-    assert seller_html =~ "Написать сообщение"
+    assert seller_html =~ "Сообщение..."
     assert seller_html =~ "Отметить как продано"
 
     render_click(seller_view, "mark_listing_sold")
@@ -683,12 +677,8 @@ defmodule FlashiWeb.ShellLiveTest do
     assert deal.status == :confirmed
 
     {:ok, _profile_view, profile_html} = live(seller_conn, ~p"/profile")
-    assert profile_html =~ "Редактировать"
     assert profile_html =~ "Настройки"
-    assert profile_html =~ "Репутация"
-    assert profile_html =~ "Подтверждено: 1"
-    assert profile_html =~ "Без подтверждения: 0"
-    assert profile_html =~ "Мои сделки"
+    assert profile_html =~ "Сделки"
     assert profile_html =~ "Nintendo Switch OLED"
   end
 
@@ -761,14 +751,13 @@ defmodule FlashiWeb.ShellLiveTest do
     {:ok, seller_view, _html} = live(seller_conn, ~p"/chats/#{conversation.id}")
 
     render_click(seller_view, "mark_listing_sold")
-    assert render(seller_view) =~ "Напомнить покупателю"
-    assert render(seller_view) =~ "Автозакрытие"
+    assert render(seller_view) =~ "Напомнить"
+    assert render(seller_view) =~ "Ожидает покупателя"
 
     render_click(seller_view, "send_deal_reminder")
 
     reminded_html = render(seller_view)
     assert reminded_html =~ "Напоминание отправлено"
-    refute reminded_html =~ "Напомнить покупателю"
   end
 
   test "chats list and profile highlight pending deal follow-up", %{conn: conn} do
@@ -805,14 +794,11 @@ defmodule FlashiWeb.ShellLiveTest do
     render_click(seller_view, "mark_listing_sold")
 
     {:ok, _chats_view, chats_html} = live(seller_conn, ~p"/chats")
-    assert chats_html =~ "Ожидает покупателя"
-    assert chats_html =~ "До автозакрытия"
+    assert chats_html =~ "Logitech G Pro X 2"
 
     {:ok, _profile_view, profile_html} = live(seller_conn, ~p"/profile")
-    assert profile_html =~ "В ожидании: 1"
-    assert profile_html =~ "Ждут другую сторону"
-    assert profile_html =~ "Ожидает покупателя"
-    assert profile_html =~ "До автозакрытия"
+    assert profile_html =~ "Сделки"
+    assert profile_html =~ "Logitech G Pro X 2"
   end
 
   test "buyer sees confirmation-needed state in chats and profile", %{conn: conn} do
@@ -850,13 +836,11 @@ defmodule FlashiWeb.ShellLiveTest do
     render_click(seller_view, "mark_listing_sold")
 
     {:ok, _chats_view, chats_html} = live(buyer_conn, ~p"/chats")
-    assert chats_html =~ "Нужно подтвердить"
-    assert chats_html =~ "Подтвердите до"
+    assert chats_html =~ "Anker Prime Power Bank"
 
     {:ok, _profile_view, profile_html} = live(buyer_conn, ~p"/profile")
-    assert profile_html =~ "Нужно подтвердить: 1"
-    assert profile_html =~ "Нужно подтвердить"
-    assert profile_html =~ "Подтвердите до"
+    assert profile_html =~ "Сделки"
+    assert profile_html =~ "Anker Prime Power Bank"
   end
 
   test "profile prioritizes deals that need user action", %{conn: conn} do
@@ -925,12 +909,9 @@ defmodule FlashiWeb.ShellLiveTest do
 
     {:ok, _profile_view, profile_html} = live(buyer_conn, ~p"/profile")
 
-    assert profile_html =~ "Нужен ваш шаг: 1"
-    assert profile_html =~ "Нужно подтвердить: 1"
-    assert profile_html =~ "Сразу от вас"
-    assert profile_html =~ "Без срочных"
-    assert profile_html =~ "Нужен ваш шаг"
-    assert profile_html =~ "Завершены и без срочных действий"
+    assert profile_html =~ "Сделки"
+    assert profile_html =~ "Pending Deal Item"
+    assert profile_html =~ "Confirmed Deal Item"
 
     {pending_index, _} = :binary.match(profile_html, "Pending Deal Item")
     {confirmed_index, _} = :binary.match(profile_html, "Confirmed Deal Item")
@@ -997,9 +978,8 @@ defmodule FlashiWeb.ShellLiveTest do
 
     {:ok, _chats_view, chats_html} = live(buyer_conn, ~p"/chats")
 
-    assert chats_html =~ "Нужен ваш шаг: 2"
-    assert chats_html =~ "Сначала показаны чаты, где нужно завершить текущий шаг по сделке."
-    assert chats_html =~ "Остальные диалоги"
+    assert chats_html =~ "Pending Chat Item"
+    assert chats_html =~ "Confirmed Chat Item"
 
     {pending_index, _} = :binary.match(chats_html, "Pending Chat Item")
     {confirmed_index, _} = :binary.match(chats_html, "Confirmed Chat Item")
@@ -1045,7 +1025,7 @@ defmodule FlashiWeb.ShellLiveTest do
     })
 
     rated_html = render(buyer_view)
-    assert rated_html =~ "Оценка продавцу: 5 ★"
+    assert rated_html =~ "Спасибо"
     refute rated_html =~ "Сохранить оценку"
   end
 

@@ -126,7 +126,7 @@ defmodule FlashiWeb.ShellLive do
        page_copy: Map.fetch!(@sections, :feed),
        listing_form: to_form(changeset, as: :listing),
        current_user: socket.assigns[:current_user],
-       theme: socket.assigns[:theme] || "dark"
+       theme: socket.assigns[:theme] || "light"
      )}
   end
 
@@ -718,6 +718,10 @@ defmodule FlashiWeb.ShellLive do
     end
   end
 
+  def handle_event("send_quick_reply", %{"body" => body}, socket) do
+    handle_event("send_message", %{"message" => %{"body" => body}}, socket)
+  end
+
   def handle_event("mark_all_notifications_read", _params, socket) do
     Notifications.mark_all_read(socket.assigns.current_user)
 
@@ -1077,86 +1081,28 @@ defmodule FlashiWeb.ShellLive do
     ~H"""
     <div class="flashi-shell">
       <%= if @live_action == :feed do %>
-        <header id="feed-menu-bar" class="mb-4 flex items-center gap-3">
-          <div class="flex size-12 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-[11px] font-semibold uppercase tracking-[0.18em] text-secondary">
-            МСК
-          </div>
+        <header id="feed-menu-bar" class="mb-2 flex items-center gap-3">
           <.link
             navigate={~p"/search"}
-            class="card-shadow flex flex-1 items-center justify-between gap-3 rounded-full border border-border bg-surface px-4 py-3"
+            class="flex size-[50px] shrink-0 items-center justify-center rounded-full border border-[#dadadc] bg-[#f8f8f8]"
           >
-            <div>
-              <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Москва</p>
-              <p class="mt-0.5 text-sm italic text-primary">Категории</p>
-            </div>
-            <span class="rounded-full bg-urgency/10 px-3 py-2 text-xs font-semibold text-urgency">
+            <svg viewBox="0 0 24 24" fill="currentColor" class="h-6 w-6 text-[#66666a]" aria-hidden="true">
+              <path fill-rule="evenodd" d="M11.54 22.351l.07.04.028.016a.76.76 0 00.723 0l.028-.015.071-.041a16.975 16.975 0 001.144-.742 19.58 19.58 0 002.683-2.282c1.944-2.003 3.5-4.697 3.5-8.124a8.25 8.25 0 10-16.5 0c0 3.427 1.556 6.121 3.5 8.124a19.58 19.58 0 002.683 2.282 16.975 16.975 0 001.145.742zM12 13.5a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd" />
+            </svg>
+          </.link>
+          <.link
+            navigate={~p"/search"}
+            class="flex flex-1 items-center gap-3 rounded-[50px] border border-[#dadadc] bg-[#f8f8f8] px-4 py-3"
+          >
+            <span class="flex-1 text-[16px] text-[#191b1e]">Стул деревянный</span>
+            <span class="rounded-full bg-[#fe5145]/25 px-3 py-1.5 text-[16px] font-semibold text-[#fe5145]">
               <%= length(@feed_cards) %>
             </span>
           </.link>
-          <%= if @current_user do %>
-            <.link
-              navigate={~p"/notifications"}
-              class="relative flex size-12 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-sm text-secondary"
-            >
-              🔔
-              <span class="absolute -right-1 -top-1 rounded-full bg-urgency px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                <%= @notification_count %>
-              </span>
-            </.link>
-          <% else %>
-            <.link
-              navigate={~p"/login"}
-              class="rounded-full border border-border bg-surface px-3 py-2 text-xs font-medium text-secondary"
-            >
-              Войти
-            </.link>
-          <% end %>
         </header>
-      <% else %>
-        <%= if @live_action not in [:search, :chats, :chat_thread] do %>
-          <header class="glass-panel rounded-[32px] px-4 py-4">
-            <div class="flex items-center justify-between gap-3">
-              <div>
-                <p class="text-xs uppercase tracking-[0.22em] text-muted">Flashi MVP</p>
-                <h1 class="mt-1 text-2xl font-semibold text-primary"><%= @page_copy.title %></h1>
-              </div>
-              <%= if @current_user do %>
-                <.link
-                  navigate={~p"/notifications"}
-                  class="relative rounded-full border border-border px-3 py-2 text-sm text-secondary"
-                >
-                  🔔
-                  <span class="absolute -right-1 -top-1 rounded-full bg-urgency px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                    <%= @notification_count %>
-                  </span>
-                </.link>
-              <% else %>
-                <.link
-                  navigate={~p"/login"}
-                  class="rounded-full border border-border px-3 py-2 text-xs font-medium text-secondary"
-                >
-                  Войти
-                </.link>
-              <% end %>
-            </div>
-
-            <div class="mt-4 flex items-center gap-3 rounded-[28px] border border-border bg-elevated px-4 py-3">
-              <div class="flex-1">
-                <p class="text-xs text-muted">Москва</p>
-                <p class="text-sm font-medium text-primary">Центральный округ</p>
-              </div>
-              <.link
-                navigate={~p"/search"}
-                class="rounded-full border border-border px-3 py-2 text-xs text-secondary"
-              >
-                Поиск
-              </.link>
-            </div>
-          </header>
-        <% end %>
       <% end %>
 
-      <main class="flex-1 py-4">
+      <main class="flex-1 py-2">
         <section :if={@live_action == :feed} class="space-y-4">
           <%= if @listings == [] do %>
             <div class="rounded-[32px] border border-border bg-surface p-6">
@@ -1173,60 +1119,92 @@ defmodule FlashiWeb.ShellLive do
               </.link>
             </div>
           <% else %>
-            <div
-              id="feed-cards"
-              class="flex items-center justify-between gap-3 rounded-[28px] border border-border bg-surface px-4 py-3"
-            >
-              <div>
-                <p class="text-xs uppercase tracking-[0.22em] text-muted">Сейчас в ленте</p>
-                <p class="mt-1 text-sm text-secondary">
-                  Карточки идут сразу после верхней строки навигации.
-                </p>
-              </div>
-              <span class="rounded-full bg-urgency/10 px-3 py-2 text-xs font-semibold text-urgency">
-                <%= length(@feed_cards) %>
-              </span>
-            </div>
-
-            <div id="feed-preview" phx-hook="FeedSwipe" class="space-y-4">
+            <div id="feed-preview" phx-hook="FeedSwipe" class="relative">
               <article
                 :for={card <- @feed_cards}
-                class="card-shadow rounded-[40px] border border-border bg-gradient-to-br from-zinc-900 to-zinc-800 p-5"
+                class="relative mb-4 overflow-hidden rounded-[50px] card-shadow"
+                style={"min-height: 65vh"}
               >
-                <div class="flex items-start justify-between gap-3">
-                  <div>
-                    <p class="text-xs uppercase tracking-[0.2em] text-secondary">
-                      <%= card.badge %>
-                    </p>
-                    <h2 class="mt-2 text-xl font-semibold text-white"><%= card.title %></h2>
-                    <p class="mt-1 text-sm italic text-zinc-300"><%= card.condition %></p>
+                <%!-- Background image --%>
+                <img
+                  src={card.image_url}
+                  alt={card.title}
+                  class="absolute inset-0 h-full w-full object-cover"
+                  loading="lazy"
+                />
+                <%!-- Top scrim overlay: title + condition --%>
+                <div class="scrim-top absolute inset-x-0 top-0 z-10 p-6 pb-16">
+                  <div class="flex items-start justify-between gap-3">
+                    <div class="max-w-[80%]">
+                      <h2 class="text-2xl font-semibold text-white drop-shadow-lg">
+                        <%= card.title %>
+                      </h2>
+                      <p class="mt-1 text-[17px] italic text-white/80">
+                        <%= card.condition %>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      class="flex size-10 items-center justify-center rounded-full bg-black/30 text-white backdrop-blur-sm"
+                    >
+                      ⋯
+                    </button>
                   </div>
-                  <.link
-                    navigate={~p"/listings/#{card.id}"}
-                    class="rounded-full border border-white/15 px-3 py-1 text-xs text-zinc-200"
-                  >
-                    Открыть
-                  </.link>
                 </div>
-
-                <div class="mt-16 flex items-end justify-between gap-3">
-                  <div>
-                    <p class="text-2xl font-bold text-white"><%= card.price %></p>
-                    <p class="mt-1 text-sm text-zinc-300"><%= card.location %></p>
-                    <p class="mt-3 inline-flex rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-orange-200">
-                      <%= card.timer %>
-                    </p>
+                <%!-- Bottom scrim overlay: price + location + timer + seller + flash button --%>
+                <div class="scrim-bottom absolute inset-x-0 bottom-0 z-10 p-6 pt-20">
+                  <div class="flex items-end justify-between gap-3">
+                    <div>
+                      <p class="text-[28px] font-bold text-white drop-shadow-lg">
+                        <%= card.price %>
+                      </p>
+                      <div class="mt-1 flex items-center gap-1.5">
+                        <svg viewBox="0 0 24 24" fill="currentColor" class="h-5 w-5 shrink-0 text-white/70" aria-hidden="true">
+                          <path fill-rule="evenodd" d="M11.54 22.351l.07.04.028.016a.76.76 0 00.723 0l.028-.015.071-.041a16.975 16.975 0 001.144-.742 19.58 19.58 0 002.683-2.282c1.944-2.003 3.5-4.697 3.5-8.124a8.25 8.25 0 10-16.5 0c0 3.427 1.556 6.121 3.5 8.124a19.58 19.58 0 002.683 2.282 16.975 16.975 0 001.145.742zM12 13.5a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd" />
+                        </svg>
+                        <p class="text-[20px] text-white/90"><%= card.location %></p>
+                      </div>
+                      <div class="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white/12 px-3 py-1.5">
+                        <svg viewBox="0 0 24 24" fill="currentColor" class="h-4 w-4 shrink-0 text-[#CB2D3E]" aria-hidden="true">
+                          <path fill-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25zM12.75 6a.75.75 0 00-1.5 0v6c0 .414.336.75.75.75h4.5a.75.75 0 000-1.5h-3.75V6z" clip-rule="evenodd" />
+                        </svg>
+                        <span class="firewatch-text text-[16px] font-medium"><%= card.timer %></span>
+                      </div>
+                    </div>
+                    <div class="flex flex-col items-center gap-3">
+                      <%!-- Seller avatar 65px with rating badge --%>
+                      <div class="relative">
+                        <div class="flex size-[65px] items-center justify-center rounded-full border-2 border-accentWarm bg-black/40 text-base font-semibold text-white backdrop-blur-sm">
+                          <%= card.seller_initials %>
+                        </div>
+                        <div
+                          :if={card.seller_rating}
+                          class="absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#f8f8f8]/75 px-2 py-0.5 text-[12px] font-semibold text-[#2e3237] shadow"
+                        >
+                          <%= :erlang.float_to_binary(card.seller_rating / 1, decimals: 1) %>
+                        </div>
+                      </div>
+                      <%!-- Flash interest button --%>
+                      <button
+                        type="button"
+                        class="flash-glow flex size-[65px] items-center justify-center rounded-full bg-gradient-to-br from-sunriseFrom to-sunriseTo"
+                        phx-click="flash_interest"
+                        phx-value-listing_id={card.id}
+                        disabled={!@current_user}
+                      >
+                        <svg viewBox="0 0 24 24" fill="currentColor" class="h-8 w-8 text-white" aria-hidden="true">
+                          <path fill-rule="evenodd" d="M14.615 1.595a.75.75 0 01.359.852L12.982 9.75h7.268a.75.75 0 01.548 1.262l-10.5 11.25a.75.75 0 01-1.272-.71l1.992-7.302H3.818a.75.75 0 01-.548-1.262l10.5-11.25a.75.75 0 01.845-.143z" clip-rule="evenodd" />
+                        </svg>
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    class="sunrise-button px-4 py-3"
-                    phx-click="flash_interest"
-                    phx-value-listing_id={card.id}
-                    disabled={!@current_user}
-                  >
-                    Заинтересован
-                  </button>
                 </div>
+                <%!-- Card tap target (navigates to detail) --%>
+                <.link
+                  navigate={~p"/listings/#{card.id}"}
+                  class="absolute inset-0 z-[5]"
+                  aria-label={"Открыть #{card.title}"}
+                ><span class="sr-only">Открыть</span></.link>
               </article>
             </div>
           <% end %>
@@ -2334,210 +2312,93 @@ defmodule FlashiWeb.ShellLive do
             </div>
           </div>
 
-          <div class="flex items-center justify-between gap-3 rounded-[24px] border border-border bg-surface px-4 py-3">
-            <div>
-              <p class="text-xs uppercase tracking-[0.18em] text-muted">Чаты</p>
-              <p class="mt-1 text-sm text-secondary">
-                Непрочитано: <%= total_chat_unread_count(@chat_rows) %>
-              </p>
-            </div>
-            <div class="flex items-center gap-2">
-              <span
-                :if={chat_action_required_summary_copy(@chat_rows, @current_user)}
-                class="rounded-full bg-urgency px-2 py-1 text-[11px] font-semibold text-white"
-              >
-                <%= chat_action_required_summary_copy(@chat_rows, @current_user) %>
-              </span>
-              <.link
-                navigate={~p"/notifications"}
-                class="rounded-full border border-border px-3 py-2 text-xs text-secondary"
-              >
-                <%= @notification_count %> новых
-              </.link>
-            </div>
-          </div>
-
           <%= if @chat_rows == [] do %>
-            <div class="rounded-[32px] border border-border bg-surface p-5 text-sm text-secondary">
-              Пока нет диалогов. Откройте активное объявление и нажмите «Заинтересован».
+            <div class="rounded-[24px] border border-border bg-surface p-5 text-center text-sm text-secondary">
+              Пока нет диалогов. Откройте объявление и нажмите ⚡
             </div>
           <% else %>
-            <div
-              :if={chat_action_rows(@chat_rows, @current_user) != []}
-              id="chat-priority"
-              class="space-y-3"
-            >
-              <div class="flex items-center justify-between gap-3 px-1">
-                <div>
-                  <p class="text-xs font-semibold uppercase tracking-[0.22em] text-muted">
-                    <%= chat_action_required_summary_copy(@chat_rows, @current_user) %>
-                  </p>
-                  <p class="mt-2 text-sm text-secondary">
-                    Сначала показаны чаты, где нужно завершить текущий шаг по сделке.
-                  </p>
-                </div>
-                <span class="rounded-full bg-urgency px-2 py-1 text-[11px] font-semibold text-white">
-                  <%= length(chat_action_rows(@chat_rows, @current_user)) %>
-                </span>
-              </div>
-
-              <div class="space-y-3">
-                <.chat_summary :for={row <- chat_action_rows(@chat_rows, @current_user)} row={row} />
-              </div>
-            </div>
-
-            <div id="chat-list" class="space-y-3">
-              <div class="flex items-center justify-between gap-3 px-1">
-                <div>
-                  <p class="text-xs font-semibold uppercase tracking-[0.22em] text-muted">
-                    Остальные диалоги
-                  </p>
-                  <p class="mt-2 text-sm text-secondary">
-                    Сохранённая история переписки и сделки без срочных действий.
-                  </p>
-                </div>
-                <span class="text-xs text-muted">
-                  <%= length(chat_backlog_rows(@chat_rows, @current_user)) %>
-                </span>
-              </div>
-
-              <div :if={chat_backlog_rows(@chat_rows, @current_user) != []} class="space-y-3">
-                <.chat_summary :for={row <- chat_backlog_rows(@chat_rows, @current_user)} row={row} />
-              </div>
+            <div id="chat-list" class="space-y-2">
+              <.chat_summary :for={row <- @chat_rows} row={row} />
             </div>
           <% end %>
         </section>
 
-        <section :if={@live_action == :chat_thread and @conversation} class="space-y-4">
-          <div id="chat-thread-bar" class="rounded-[28px] border border-border bg-surface p-4">
-            <div class="flex items-start gap-3">
-              <.link
-                navigate={~p"/chats"}
-                class="flex size-12 shrink-0 items-center justify-center rounded-full border border-border bg-elevated text-base text-primary"
-              >
-                ←
-              </.link>
+        <section :if={@live_action == :chat_thread and @conversation} class="flex flex-col">
+          <%!-- Minimal header: back button + name + status --%>
+          <div id="chat-thread-bar" class="flex items-center gap-3 py-2">
+            <.link
+              navigate={~p"/chats"}
+              class="flex size-[50px] shrink-0 items-center justify-center rounded-[50px] bg-[#f8f8f8]"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5 text-[#191b1e]" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
+              </svg>
+            </.link>
 
-              <div class="min-w-0 flex-1">
-                <div class="flex items-start justify-between gap-3">
-                  <div class="min-w-0">
-                    <p class="truncate text-sm font-semibold text-primary">
-                      <%= @conversation_title %>
-                    </p>
-                    <p class="mt-1 text-xs text-secondary"><%= @conversation_counterpart %></p>
-                  </div>
-                  <span class="rounded-full border border-border bg-elevated px-3 py-2 text-[11px] text-secondary">
-                    <%= @conversation_listing_status %>
-                  </span>
-                </div>
-
-                <div class="mt-3 flex flex-wrap gap-2">
-                  <.link
-                    navigate={~p"/listings/#{@conversation.listing_id}"}
-                    class="rounded-full border border-border px-3 py-2 text-xs text-secondary"
-                  >
-                    Карточка лота
-                  </.link>
-                  <span class="rounded-full border border-border px-3 py-2 text-xs text-secondary">
-                    <%= if @conversation_deal,
-                      do: deal_status_copy(@conversation_deal.status),
-                      else: "Сделка не начата" %>
-                  </span>
-                  <span class="rounded-full border border-border px-3 py-2 text-xs text-secondary">
-                    Сообщений: <%= length(@messages) %>
-                  </span>
-                </div>
-              </div>
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-[16px] font-semibold text-black">
+                <%= @conversation_counterpart %>
+              </p>
+              <p class="text-[16px] italic text-[#66666a]">
+                <%= @conversation_title %>
+              </p>
             </div>
           </div>
 
-          <div id="chat-deal" class="rounded-[32px] border border-border bg-surface p-5">
-            <div class="flex items-start justify-between gap-3">
-              <div>
-                <p class="text-xs uppercase tracking-[0.22em] text-muted">Сделка</p>
-                <p class="mt-2 text-sm text-secondary">
-                  <%= deal_status_banner(@conversation_deal, @current_user) %>
-                </p>
-              </div>
-
-              <span
-                :if={@conversation_deal}
-                class="rounded-full border border-border px-3 py-1 text-xs text-secondary"
-              >
-                <%= deal_status_copy(@conversation_deal.status) %>
-              </span>
-            </div>
-
-            <div
-              :if={@conversation_deal}
-              class="mt-4 rounded-[20px] border border-border bg-elevated p-4"
+          <%!-- Deal actions (collapsed, only shown when relevant) --%>
+          <div
+            :if={@conversation_deal || can_mark_deal_sold?(@conversation, @conversation_deal, @current_user)}
+            class="mb-3 flex flex-wrap gap-2"
+          >
+            <button
+              :if={can_mark_deal_sold?(@conversation, @conversation_deal, @current_user)}
+              type="button"
+              phx-click="mark_listing_sold"
+              class="sunrise-button px-4 py-2 text-xs"
             >
-              <p class="text-sm font-medium text-primary">
-                <%= deal_party_label(@conversation_deal, @current_user) %>
-              </p>
-              <p class="mt-1 text-xs text-secondary">
-                <%= deal_timing_copy(@conversation_deal) %>
-              </p>
-              <p :if={deal_deadline_copy(@conversation_deal)} class="mt-1 text-xs text-muted">
-                <%= deal_deadline_copy(@conversation_deal) %>
-              </p>
-              <p :if={deal_rating_copy(@conversation_deal)} class="mt-2 text-xs text-secondary">
-                <%= deal_rating_copy(@conversation_deal) %>
-              </p>
-              <p :if={deal_reminder_copy(@conversation_deal)} class="mt-1 text-xs text-muted">
-                <%= deal_reminder_copy(@conversation_deal) %>
-              </p>
-              <p
-                :if={@conversation && seller_reputation_copy(@conversation.seller)}
-                class="mt-1 text-xs text-muted"
-              >
-                Рейтинг продавца: <%= seller_reputation_copy(@conversation.seller) %>
-              </p>
-            </div>
+              Отметить как продано
+            </button>
+            <button
+              :if={can_confirm_deal?(@conversation_deal, @current_user)}
+              type="button"
+              phx-click="confirm_deal"
+              class="sunrise-button px-4 py-2 text-xs"
+            >
+              Подтвердить сделку
+            </button>
+            <button
+              :if={can_finalize_unverified_deal?(@conversation_deal, @current_user)}
+              type="button"
+              phx-click="finalize_unverified_deal"
+              class="rounded-full border border-border px-4 py-2 text-xs text-secondary"
+            >
+              Закрыть без подтверждения
+            </button>
+            <button
+              :if={can_send_deal_reminder?(@conversation_deal, @current_user)}
+              type="button"
+              phx-click="send_deal_reminder"
+              class="rounded-full border border-border px-4 py-2 text-xs text-secondary"
+            >
+              Напомнить
+            </button>
+            <span
+              :if={@conversation_deal}
+              class="rounded-full border border-border px-3 py-2 text-xs text-muted"
+            >
+              <%= deal_status_copy(@conversation_deal.status) %>
+            </span>
+          </div>
 
-            <div class="mt-4 flex flex-wrap gap-3">
-              <button
-                :if={can_mark_deal_sold?(@conversation, @conversation_deal, @current_user)}
-                type="button"
-                phx-click="mark_listing_sold"
-                class="sunrise-button px-4 py-3"
-              >
-                Отметить как продано
-              </button>
-
-              <button
-                :if={can_confirm_deal?(@conversation_deal, @current_user)}
-                type="button"
-                phx-click="confirm_deal"
-                class="sunrise-button px-4 py-3"
-              >
-                Подтвердить сделку
-              </button>
-
-              <button
-                :if={can_finalize_unverified_deal?(@conversation_deal, @current_user)}
-                type="button"
-                phx-click="finalize_unverified_deal"
-                class="rounded-[20px] border border-border px-4 py-3 text-sm font-medium text-secondary"
-              >
-                Закрыть без подтверждения
-              </button>
-
-              <button
-                :if={can_send_deal_reminder?(@conversation_deal, @current_user)}
-                type="button"
-                phx-click="send_deal_reminder"
-                class="rounded-[20px] border border-border px-4 py-3 text-sm font-medium text-secondary"
-              >
-                Напомнить покупателю
-              </button>
-            </div>
-
+          <%!-- Rating form (only when applicable) --%>
+          <div
+            :if={can_rate_seller?(@conversation_deal, @current_user)}
+            class="mb-3 rounded-[20px] border border-border bg-surface p-4"
+          >
             <.form
-              :if={can_rate_seller?(@conversation_deal, @current_user)}
               for={@deal_review_form}
               phx-submit="submit_deal_review"
-              class="mt-4 space-y-3"
+              class="space-y-3"
             >
               <.input
                 field={@deal_review_form[:buyer_rating]}
@@ -2551,60 +2412,73 @@ defmodule FlashiWeb.ShellLive do
                 label="Комментарий"
                 placeholder="Для оценки ниже 3 звёзд комментарий обязателен"
               />
-              <button type="submit" class="sunrise-button w-full px-4 py-3">
+              <button type="submit" class="sunrise-button w-full px-4 py-2 text-sm">
                 Сохранить оценку
               </button>
             </.form>
           </div>
 
-          <div id="chat-messages" class="rounded-[32px] border border-border bg-surface p-5">
-            <div class="flex items-center justify-between gap-3">
-              <div>
-                <p class="text-xs uppercase tracking-[0.22em] text-muted">Сообщения</p>
-                <h3 class="mt-2 text-lg font-semibold text-primary">История диалога</h3>
-              </div>
-              <span class="text-xs text-muted"><%= length(@messages) %></span>
-            </div>
-
+          <%!-- Messages --%>
+          <div id="chat-messages" class="flex-1 space-y-3 py-3">
             <%= if @messages == [] do %>
-              <p class="mt-4 text-sm text-secondary">
-                Диалог открыт. Напишите первое сообщение, чтобы договориться о сделке.
+              <p class="py-8 text-center text-sm text-muted">
+                Напишите первое сообщение ✨
               </p>
             <% else %>
-              <div class="mt-4 space-y-3">
-                <.message_bubble
-                  :for={message <- @messages}
-                  message={message}
-                  current_user={@current_user}
-                />
-              </div>
+              <.message_bubble
+                :for={message <- @messages}
+                message={message}
+                current_user={@current_user}
+              />
             <% end %>
           </div>
 
-          <div class="rounded-[32px] border border-border bg-surface p-5">
-            <div class="flex items-center justify-between gap-3">
-              <div>
-                <p class="text-xs uppercase tracking-[0.22em] text-muted">Ответ</p>
-                <h3 class="mt-2 text-lg font-semibold text-primary">Написать сообщение</h3>
-              </div>
-              <span class="text-xs text-secondary">Live</span>
-            </div>
-
-            <.form
-              for={@message_form}
-              phx-change="validate_message"
-              phx-submit="send_message"
-              class="mt-4 space-y-3"
+          <%!-- Quick reply chips --%>
+          <div :if={@messages == []} class="flex gap-3 pb-3">
+            <button
+              type="button"
+              phx-click="send_quick_reply"
+              phx-value-body="Здравствуйте!"
+              class="rounded-[25px] bg-[#d9d9d9] px-4 py-2 text-[16px] text-black"
             >
-              <.input
-                field={@message_form[:body]}
-                type="textarea"
-                label="Сообщение"
-                placeholder="Например, смогу подъехать сегодня после 19:00"
-              />
-              <button type="submit" class="sunrise-button w-full px-4 py-3">Отправить</button>
-            </.form>
+              Здравствуйте!
+            </button>
+            <button
+              type="button"
+              phx-click="send_quick_reply"
+              phx-value-body="Договорились"
+              class="rounded-[25px] bg-[#d9d9d9] px-4 py-2 text-[16px] text-black"
+            >
+              Договорились
+            </button>
           </div>
+
+          <%!-- Input bar --%>
+          <.form
+            for={@message_form}
+            phx-change="validate_message"
+            phx-submit="send_message"
+            class="flex items-end gap-2"
+          >
+            <div class="flex-1">
+              <textarea
+                id={@message_form[:body].id}
+                name={@message_form[:body].name}
+                placeholder="Сообщение..."
+                rows="1"
+                class="w-full resize-none rounded-full border border-[#dadadc] bg-[#f8f8f8] px-4 py-3 text-[16px] text-[#191b1e] placeholder:text-[#66666a] focus:border-sunriseFrom focus:ring-0"
+                phx-debounce="300"
+              ><%= Phoenix.HTML.Form.normalize_value("textarea", @message_form[:body].value) %></textarea>
+            </div>
+            <button
+              type="submit"
+              class="flex size-[49px] shrink-0 items-center justify-center rounded-full bg-[#191b1e] transition hover:opacity-85"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" class="h-5 w-5 -rotate-45" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
+              </svg>
+            </button>
+          </.form>
         </section>
 
         <section :if={@live_action == :chat_thread and is_nil(@conversation)} class="space-y-4">
@@ -2613,264 +2487,90 @@ defmodule FlashiWeb.ShellLive do
           </div>
         </section>
 
-        <section :if={@live_action == :profile} class="space-y-4">
-          <div class="rounded-[32px] border border-border bg-surface p-5">
+        <section :if={@live_action == :profile} class="space-y-5">
+          <%!-- Avatar + name --%>
+          <div class="pt-4">
             <.profile_identity_badge user={@current_user} count={@current_user.deal_count || 0} />
-
-            <div class="mt-6 grid grid-cols-[1.4fr_1fr_1fr] gap-3">
-              <.profile_action_tile
-                title="Сделки"
-                subtitle="Быстрый доступ"
-                href="#profile-deals"
-                emphasized
-              />
-              <.profile_action_tile
-                title="Редактировать"
-                subtitle="Имя и город"
-                href="#profile-editor"
-              />
-              <.profile_action_tile
-                title="Настройки"
-                subtitle="Уведомления"
-                navigate={~p"/settings"}
-              />
-            </div>
           </div>
 
-          <div id="profile-editor" class="rounded-[32px] border border-border bg-surface p-5">
-            <div class="flex items-center justify-between gap-3">
-              <div>
-                <p class="text-xs uppercase tracking-[0.22em] text-muted">Профиль</p>
-                <h2 class="mt-2 text-lg font-semibold text-primary">Редактировать профиль</h2>
-              </div>
-              <span class="text-xs text-secondary">
-                <%= if @current_user.vk_id, do: "VK привязан", else: "VK не привязан" %>
-              </span>
-            </div>
-
-            <p class="mt-3 text-sm text-secondary">
-              <%= @current_user.email || "Email не привязан" %>
-            </p>
-
-            <.form for={%{}} action={~p"/auth/profile"} method="post" class="mt-5 space-y-3">
-              <input type="hidden" name="_method" value="put" />
-              <input
-                type="text"
-                name="user[display_name]"
-                value={@current_user.display_name}
-                class="w-full rounded-[20px] border border-border bg-elevated px-4 py-3 text-sm text-primary"
-              />
-              <input
-                type="text"
-                name="user[city]"
-                value={@current_user.city}
-                class="w-full rounded-[20px] border border-border bg-elevated px-4 py-3 text-sm text-primary"
-              />
-              <input
-                type="text"
-                name="user[district]"
-                value={@current_user.district || ""}
-                placeholder="Район"
-                class="w-full rounded-[20px] border border-border bg-elevated px-4 py-3 text-sm text-primary placeholder:text-muted"
-              />
-              <button type="submit" class="sunrise-button w-full px-4 py-3">Сохранить профиль</button>
-            </.form>
+          <%!-- Action cards row --%>
+          <div class="grid grid-cols-[1.4fr_1fr_1fr] gap-3">
+            <.profile_action_tile
+              title="QR Сделка"
+              subtitle="Быстрый доступ"
+              href="#profile-deals"
+              icon="hero-qr-code-solid"
+              emphasized
+            />
+            <.profile_action_tile
+              title="Профиль"
+              subtitle="Изменить"
+              navigate={~p"/settings"}
+              icon="hero-pencil-solid"
+            />
+            <.profile_action_tile
+              title="Настройки"
+              subtitle="Уведомления"
+              navigate={~p"/settings"}
+              icon="hero-cog-6-tooth-solid"
+            />
           </div>
 
-          <.reputation_snapshot
-            :if={@current_user}
-            user={@current_user}
-            review_count={length(@profile_reviews)}
-          />
+          <%!-- Separator --%>
+          <div class="border-t border-[#dadadc]" />
 
-          <div id="profile-boosts" class="rounded-[32px] border border-border bg-surface p-5">
-            <div class="flex items-center justify-between gap-3">
-              <div>
-                <p class="text-xs uppercase tracking-[0.22em] text-muted">Продвижение</p>
-                <h2 class="mt-2 text-lg font-semibold text-primary">Бусты и платежи</h2>
-              </div>
-              <.link
-                navigate={~p"/listings/new#listing-promo"}
-                class="rounded-[20px] border border-border px-3 py-2 text-xs text-secondary"
-              >
-                Запустить
-              </.link>
-            </div>
-
-            <div class="mt-4 grid grid-cols-3 gap-3">
-              <div class="rounded-[24px] border border-border bg-elevated p-4">
-                <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Активные бусты</p>
-                <p class="mt-2 text-lg font-semibold text-primary">
-                  <%= @profile_boost_summary.active_boosts %>
-                </p>
-              </div>
-              <div class="rounded-[24px] border border-border bg-elevated p-4">
-                <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Успешных оплат</p>
-                <p class="mt-2 text-lg font-semibold text-primary">
-                  <%= @profile_boost_summary.successful_payments %>
-                </p>
-              </div>
-              <div class="rounded-[24px] border border-border bg-elevated p-4">
-                <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Суммарно</p>
-                <p class="mt-2 text-lg font-semibold text-primary">
-                  <%= Catalog.format_price(@profile_boost_summary.total_spend, :fixed) %>
-                </p>
-              </div>
-            </div>
-
-            <div class="mt-4 rounded-[24px] border border-border bg-elevated p-4">
-              <div class="flex items-center justify-between gap-3">
-                <p class="text-xs uppercase tracking-[0.18em] text-muted">Последние оплаты</p>
-                <span class="text-xs text-secondary">
-                  <%= length(@profile_boost_summary.recent_payments) %>
-                </span>
-              </div>
-
-              <%= if @profile_boost_summary.recent_payments == [] do %>
-                <p class="mt-3 text-sm text-secondary">
-                  История появится после первого подтверждённого платежа.
-                </p>
-              <% else %>
-                <div class="mt-3 space-y-3">
-                  <div
-                    :for={payment <- @profile_boost_summary.recent_payments}
-                    class="rounded-[20px] border border-border bg-surface px-4 py-3"
-                  >
-                    <div class="flex items-center justify-between gap-3">
-                      <span class="text-sm font-medium text-primary">
-                        <%= payment_kind_copy(payment) %>
-                      </span>
-                      <span class="text-xs text-secondary">
-                        <%= Catalog.format_price(payment.amount, :fixed) %>
-                      </span>
-                    </div>
-                    <p class="mt-2 text-xs text-secondary">
-                      <%= Billing.payment_status_copy(payment) %>
-                    </p>
-                  </div>
-                </div>
-              <% end %>
-            </div>
-          </div>
-
-          <div id="profile-deals" class="rounded-[32px] border border-border bg-surface p-5">
-            <div class="flex items-center justify-between gap-3">
-              <h2 class="text-lg font-semibold text-primary">Мои сделки</h2>
-              <div class="flex items-center gap-2">
-                <span
-                  :if={action_required_summary_copy(@profile_deals, @current_user)}
-                  class="rounded-full bg-urgency px-2 py-1 text-[11px] font-semibold text-white"
-                >
-                  <%= action_required_summary_copy(@profile_deals, @current_user) %>
-                </span>
-                <span
-                  :if={pending_deal_badge_copy(@profile_deals, @current_user)}
-                  class="text-xs text-secondary"
-                >
-                  <%= pending_deal_badge_copy(@profile_deals, @current_user) %>
-                </span>
-                <span class="text-xs text-muted"><%= length(@profile_deals) %></span>
-              </div>
+          <%!-- Deals section --%>
+          <div id="profile-deals">
+            <div class="flex items-center justify-between px-1 pb-3">
+              <h2 class="text-[24px] font-bold text-black">Сделки</h2>
+              <span class="text-[18px] font-bold text-[#66666a]"><%= length(@profile_deals) %></span>
             </div>
             <%= if @profile_deals == [] do %>
-              <p class="mt-3 text-sm text-secondary">
-                Пока нет сделок. Они появятся после продажи и подтверждения в чате.
-              </p>
-            <% else %>
-              <div class="mt-4 grid grid-cols-3 gap-3">
-                <div class="rounded-[24px] border border-border bg-elevated p-4">
-                  <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Сразу от вас</p>
-                  <p class="mt-2 text-lg font-semibold text-primary">
-                    <%= profile_immediate_action_count(@profile_deals, @current_user) %>
-                  </p>
-                </div>
-                <div class="rounded-[24px] border border-border bg-elevated p-4">
-                  <p class="text-[11px] uppercase tracking-[0.18em] text-muted">
-                    Ждут другую сторону
-                  </p>
-                  <p class="mt-2 text-lg font-semibold text-primary">
-                    <%= profile_waiting_on_other_side_count(@profile_deals, @current_user) %>
-                  </p>
-                </div>
-                <div class="rounded-[24px] border border-border bg-elevated p-4">
-                  <p class="text-[11px] uppercase tracking-[0.18em] text-muted">Без срочных</p>
-                  <p class="mt-2 text-lg font-semibold text-primary">
-                    <%= profile_settled_count(@profile_deals, @current_user) %>
-                  </p>
-                </div>
+              <div class="rounded-[24px] border border-border bg-surface p-5 text-center text-sm text-secondary">
+                Сделки появятся после продажи
               </div>
-
-              <div class="mt-4 space-y-4">
-                <div :if={@profile_action_deals != []} class="space-y-3">
-                  <div class="flex items-center justify-between gap-3">
-                    <p class="text-xs font-semibold uppercase tracking-[0.22em] text-muted">
-                      Нужен ваш шаг
-                    </p>
-                    <span class="text-xs text-secondary"><%= length(@profile_action_deals) %></span>
-                  </div>
-                  <div class="space-y-3">
-                    <.profile_deal_row
-                      :for={deal <- @profile_action_deals}
-                      deal={deal}
-                      current_user={@current_user}
-                    />
-                  </div>
-                </div>
-
-                <div :if={@profile_completed_deals != []} class="space-y-3">
-                  <div class="flex items-center justify-between gap-3">
-                    <p class="text-xs font-semibold uppercase tracking-[0.22em] text-muted">
-                      Завершены и без срочных действий
-                    </p>
-                    <span class="text-xs text-secondary">
-                      <%= length(@profile_completed_deals) %>
-                    </span>
-                  </div>
-                  <div class="space-y-3">
-                    <.profile_deal_row
-                      :for={deal <- @profile_completed_deals}
-                      deal={deal}
-                      current_user={@current_user}
-                    />
-                  </div>
-                </div>
+            <% else %>
+              <div class="space-y-2">
+                <.profile_deal_row
+                  :for={deal <- @profile_action_deals ++ @profile_completed_deals}
+                  deal={deal}
+                  current_user={@current_user}
+                />
               </div>
             <% end %>
           </div>
 
-          <div class="rounded-[32px] border border-border bg-surface p-5">
-            <div class="flex items-center justify-between gap-3">
-              <h2 class="text-lg font-semibold text-primary">Мои объявления</h2>
+          <%!-- Listings section --%>
+          <div>
+            <div class="flex items-center justify-between px-1 pb-3">
+              <h2 class="text-lg font-semibold text-primary">Объявления</h2>
               <.link
                 navigate={~p"/listings/new"}
-                class="rounded-[20px] border border-border px-3 py-2 text-xs text-secondary"
+                class="rounded-full border border-border px-3 py-1.5 text-xs text-secondary"
               >
-                Новое
+                + Новое
               </.link>
             </div>
             <%= if @profile_listings == [] do %>
-              <p class="mt-3 text-sm text-secondary">Пока нет созданных объявлений.</p>
+              <div class="rounded-[24px] border border-border bg-surface p-5 text-center text-sm text-secondary">
+                Нет объявлений
+              </div>
             <% else %>
-              <div class="mt-4 space-y-3">
+              <div class="space-y-2">
                 <.listing_summary :for={listing <- @profile_listings} listing={listing} />
               </div>
             <% end %>
           </div>
 
-          <div class="rounded-[32px] border border-border bg-surface p-5">
-            <div class="flex items-center justify-between gap-3">
-              <h2 class="text-lg font-semibold text-primary">Отзывы покупателей</h2>
+          <%!-- Reviews section --%>
+          <div :if={@profile_reviews != []}>
+            <div class="flex items-center justify-between px-1 pb-3">
+              <h2 class="text-lg font-semibold text-primary">Отзывы</h2>
               <span class="text-xs text-muted"><%= length(@profile_reviews) %></span>
             </div>
-            <%= if @profile_reviews == [] do %>
-              <p class="mt-3 text-sm text-secondary">
-                Отзывы появятся после завершённых сделок и оценок от покупателей.
-              </p>
-            <% else %>
-              <div class="mt-4 space-y-3">
-                <.review_card :for={review <- @profile_reviews} review={review} />
-              </div>
-            <% end %>
+            <div class="space-y-2">
+              <.review_card :for={review <- @profile_reviews} review={review} />
+            </div>
           </div>
         </section>
 
@@ -3246,43 +2946,56 @@ defmodule FlashiWeb.ShellLive do
         </section>
       </main>
 
-      <nav class="glass-panel grid grid-cols-4 gap-2 rounded-[28px] px-3 py-3">
-        <.nav_link active={@live_action == :feed} label="Лента" navigate={~p"/"} />
-        <.nav_link
-          active={@live_action == :create_listing}
-          label="Создать"
-          navigate={if(@current_user, do: ~p"/listings/new", else: ~p"/login")}
-        />
-        <.nav_link
-          active={@live_action in [:chats, :chat_thread, :notifications]}
-          label="Чаты"
-          navigate={if(@current_user, do: ~p"/chats", else: ~p"/login")}
-        />
-        <.nav_link
-          active={@live_action in [:profile, :settings, :user]}
-          label="Профиль"
-          navigate={if(@current_user, do: ~p"/profile", else: ~p"/login")}
-        />
+      <nav class="sticky bottom-4 z-40 mx-auto w-full max-w-[375px]">
+        <div class="grid grid-cols-4 rounded-[25px] border border-[#dadadc] bg-[#f8f8f8] px-4 py-3 shadow-[0px_10px_35px_0px_rgba(131,131,131,0.25)]">
+          <.nav_icon active={@live_action == :feed} navigate={~p"/"} icon={:feed} />
+          <.nav_icon
+            active={@live_action in [:chats, :chat_thread, :notifications]}
+            navigate={if(@current_user, do: ~p"/chats", else: ~p"/login")}
+            icon={:chats}
+          />
+          <.nav_icon
+            active={@live_action in [:profile, :settings, :user]}
+            navigate={if(@current_user, do: ~p"/profile", else: ~p"/login")}
+            icon={:profile}
+          />
+          <.nav_icon
+            active={@live_action == :create_listing}
+            navigate={if(@current_user, do: ~p"/listings/new", else: ~p"/login")}
+            icon={:create}
+          />
+        </div>
       </nav>
     </div>
     """
   end
 
   attr :active, :boolean, required: true
-  attr :label, :string, required: true
+  attr :icon, :atom, required: true
   attr :navigate, :string, required: true
 
-  defp nav_link(assigns) do
+  defp nav_icon(assigns) do
     ~H"""
-    <.link
-      navigate={@navigate}
-      class={[
-        "rounded-[20px] px-3 py-3 text-center text-xs font-semibold transition",
-        @active && "bg-gradient-to-r from-sunriseFrom to-sunriseTo text-white",
-        !@active && "bg-elevated text-secondary"
-      ]}
-    >
-      <%= @label %>
+    <.link navigate={@navigate} class="flex items-center justify-center py-2 transition">
+      <svg
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        class={"h-6 w-6 #{if @active, do: "text-sunriseFrom", else: "text-[#66666a]"}"}
+        aria-hidden="true"
+      >
+        <%= if @icon == :feed do %>
+          <path fill-rule="evenodd" d="M9 4.5a.75.75 0 01.721.544l.813 2.846a3.75 3.75 0 002.576 2.576l2.846.813a.75.75 0 010 1.442l-2.846.813a3.75 3.75 0 00-2.576 2.576l-.813 2.846a.75.75 0 01-1.442 0l-.813-2.846a3.75 3.75 0 00-2.576-2.576l-2.846-.813a.75.75 0 010-1.442l2.846-.813A3.75 3.75 0 007.466 7.89l.813-2.846A.75.75 0 019 4.5zM18 1.5a.75.75 0 01.728.568l.258 1.036c.236.94.97 1.674 1.91 1.91l1.036.258a.75.75 0 010 1.456l-1.036.258c-.94.236-1.674.97-1.91 1.91l-.258 1.036a.75.75 0 01-1.456 0l-.258-1.036a2.625 2.625 0 00-1.91-1.91l-1.036-.258a.75.75 0 010-1.456l1.036-.258a2.625 2.625 0 001.91-1.91l.258-1.036A.75.75 0 0118 1.5zM16.5 15a.75.75 0 01.712.513l.394 1.183c.15.447.5.799.948.948l1.183.395a.75.75 0 010 1.422l-1.183.395c-.447.15-.799.5-.948.948l-.395 1.183a.75.75 0 01-1.422 0l-.395-1.183a1.5 1.5 0 00-.948-.948l-1.183-.395a.75.75 0 010-1.422l1.183-.395c.447-.15.799-.5.948-.948l.395-1.183A.75.75 0 0116.5 15z" clip-rule="evenodd" />
+        <% end %>
+        <%= if @icon == :chats do %>
+          <path fill-rule="evenodd" d="M14.615 1.595a.75.75 0 01.359.852L12.982 9.75h7.268a.75.75 0 01.548 1.262l-10.5 11.25a.75.75 0 01-1.272-.71l1.992-7.302H3.818a.75.75 0 01-.548-1.262l10.5-11.25a.75.75 0 01.845-.143z" clip-rule="evenodd" />
+        <% end %>
+        <%= if @icon == :profile do %>
+          <path fill-rule="evenodd" d="M7.5 6a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM3.751 20.105a8.25 8.25 0 0116.498 0 .75.75 0 01-.437.695A18.683 18.683 0 0112 22.5c-2.786 0-5.433-.608-7.812-1.7a.75.75 0 01-.437-.695z" clip-rule="evenodd" />
+        <% end %>
+        <%= if @icon == :create do %>
+          <path fill-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25zM12.75 9a.75.75 0 00-1.5 0v2.25H9a.75.75 0 000 1.5h2.25V15a.75.75 0 001.5 0v-2.25H15a.75.75 0 000-1.5h-2.25V9z" clip-rule="evenodd" />
+        <% end %>
+      </svg>
     </.link>
     """
   end
@@ -3382,42 +3095,28 @@ defmodule FlashiWeb.ShellLive do
     ~H"""
     <.link
       navigate={~p"/chats/#{@row.id}"}
-      class="block rounded-[28px] border border-border bg-elevated p-4 transition hover:border-orange-400/30"
+      class="flex items-center gap-3 rounded-[25px] border border-[#dadadc] bg-[#f8f8f8] p-3 transition"
     >
-      <div class="flex items-start gap-3">
-        <div class="flex size-12 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-sm font-semibold text-primary">
-          <%= chat_label_initials(@row.counterpart) %>
-        </div>
+      <div class="size-[73px] shrink-0 overflow-hidden rounded-[12px] bg-elevated">
+        <img
+          src={@row.listing_image_url}
+          alt={@row.listing_title}
+          class="h-full w-full object-cover"
+          loading="lazy"
+        />
+      </div>
 
-        <div class="min-w-0 flex-1">
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <p class="truncate text-sm font-semibold text-primary"><%= @row.listing_title %></p>
-              <p class="mt-1 text-xs text-secondary"><%= @row.counterpart %></p>
-            </div>
-            <span
-              :if={@row.unread_count > 0}
-              class="rounded-full bg-urgency px-2 py-1 text-[11px] font-semibold text-white"
-            >
-              <%= @row.unread_count %>
-            </span>
-          </div>
+      <div class="min-w-0 flex-1">
+        <p class="truncate text-[18px] font-bold text-black"><%= @row.listing_title %></p>
+        <p class="mt-0.5 line-clamp-2 text-[16px] leading-snug text-black">
+          <%= @row.preview %>
+        </p>
+        <p class="mt-0.5 text-[16px] italic text-[#66666a]"><%= @row.timestamp %></p>
+      </div>
 
-          <p class="mt-3 line-clamp-2 text-sm leading-6 text-secondary"><%= @row.preview %></p>
-
-          <div :if={@row.deal} class="mt-3 flex flex-wrap items-center gap-2">
-            <span class={deal_badge_classes(@row.deal.status)}>
-              <%= @row.deal_status_label %>
-            </span>
-            <span :if={@row.deal_meta_copy} class="text-[11px] text-muted">
-              <%= @row.deal_meta_copy %>
-            </span>
-          </div>
-
-          <div class="mt-3 flex items-center justify-between gap-3 text-xs text-secondary">
-            <span><%= @row.listing_status %></span>
-            <span><%= @row.timestamp %></span>
-          </div>
+      <div :if={@row.unread_count > 0} class="relative shrink-0">
+        <div class="flex size-7 items-center justify-center rounded-full bg-[#fe5145]">
+          <span class="text-[12px] font-semibold text-white"><%= @row.unread_count %></span>
         </div>
       </div>
     </.link>
@@ -3715,27 +3414,18 @@ defmodule FlashiWeb.ShellLive do
   defp message_bubble(assigns) do
     ~H"""
     <div class={["flex", @message.sender_id == @current_user.id && "justify-end"]}>
-      <div class="max-w-[88%]">
-        <p
-          :if={@message.sender_id != @current_user.id}
-          class="mb-1 px-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
-        >
-          <%= @message.sender.display_name || @message.sender.email || "Пользователь" %>
-        </p>
-
+      <div class="max-w-[80%]">
         <div class={[
-          "rounded-[28px] px-4 py-3 shadow-[0_10px_30px_rgba(15,23,42,0.06)]",
-          @message.sender_id == @current_user.id &&
-            "bg-gradient-to-r from-sunriseFrom to-sunriseTo text-white",
-          @message.sender_id != @current_user.id && "border border-border bg-elevated text-primary"
+          "rounded-[20px] px-4 py-3",
+          @message.sender_id == @current_user.id && "bg-chatSent text-primary",
+          @message.sender_id != @current_user.id && "bg-elevated text-primary"
         ]}>
-          <p class="text-sm leading-6 whitespace-pre-line"><%= @message.body %></p>
+          <p class="text-sm leading-relaxed whitespace-pre-line"><%= @message.body %></p>
         </div>
-
         <p class={[
-          "mt-2 px-2 text-[11px]",
-          @message.sender_id == @current_user.id && "text-orange-100",
-          @message.sender_id != @current_user.id && "text-secondary"
+          "mt-1 px-2 text-[11px]",
+          @message.sender_id == @current_user.id && "text-right text-muted",
+          @message.sender_id != @current_user.id && "text-muted"
         ]}>
           <%= message_meta_copy(@message, @current_user) %>
         </p>
@@ -3803,22 +3493,18 @@ defmodule FlashiWeb.ShellLive do
   defp profile_identity_badge(assigns) do
     ~H"""
     <div class="flex flex-col items-center text-center">
-      <div class="relative">
-        <div class="flex size-28 items-center justify-center rounded-full border-2 border-orange-300 bg-gradient-to-br from-sunriseFrom/20 to-sunriseTo/20 text-4xl font-semibold text-primary">
+      <div class="relative flex flex-col items-center pb-5">
+        <div class="flex size-[128px] items-center justify-center rounded-full border-[3px] border-accentWarm bg-gradient-to-br from-sunriseFrom/10 to-sunriseTo/10 text-4xl font-semibold text-[#191b1e]">
           <%= profile_initials(@user) %>
         </div>
-        <div class="absolute -bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-border bg-surface px-4 py-2 text-sm font-semibold text-primary shadow-[0_10px_35px_rgba(131,131,131,0.12)]">
-          <%= @count %>
+        <div class="absolute bottom-0 flex h-[37px] w-[62px] items-center justify-center rounded-full bg-[rgba(248,248,248,0.75)] shadow-[0px_10px_35px_0px_rgba(131,131,131,0.25)]">
+          <span class="text-[16px] font-bold text-[#2e3237]"><%= @count %></span>
         </div>
       </div>
 
-      <h2 class="mt-6 text-3xl font-semibold text-primary">
+      <h2 class="text-[24px] font-bold text-black">
         <%= @user.display_name || @user.email || "Профиль" %>
       </h2>
-
-      <p class="mt-2 text-sm text-secondary">
-        <%= profile_identity_meta(@user) %>
-      </p>
     </div>
     """
   end
@@ -3827,6 +3513,7 @@ defmodule FlashiWeb.ShellLive do
   attr :subtitle, :string, default: nil
   attr :href, :string, default: nil
   attr :navigate, :string, default: nil
+  attr :icon, :string, default: nil
   attr :emphasized, :boolean, default: false
 
   defp profile_action_tile(assigns) do
@@ -3835,45 +3522,57 @@ defmodule FlashiWeb.ShellLive do
       <.link
         navigate={@navigate}
         class={[
-          "rounded-[24px] px-4 py-4 text-left transition",
+          "flex flex-col items-center justify-center rounded-[25px] px-3 py-5 text-center transition shadow-[0px_10px_35px_0px_rgba(131,131,131,0.25)]",
           @emphasized && "bg-gradient-to-r from-sunriseFrom to-sunriseTo text-white",
-          !@emphasized && "border border-border bg-elevated text-primary"
+          !@emphasized && "bg-[#f8f8f8] text-[#191b1e]"
         ]}
       >
-        <span class="block text-sm font-semibold"><%= @title %></span>
-        <span
-          :if={@subtitle}
-          class={[
-            "mt-1 block text-xs",
-            @emphasized && "text-orange-50",
-            !@emphasized && "text-secondary"
-          ]}
-        >
-          <%= @subtitle %>
+        <.profile_tile_icon icon={@icon} emphasized={@emphasized} />
+        <span class={["block text-[16px] font-bold", @emphasized && "text-white", !@emphasized && "text-[#191b1e]"]}>
+          <%= @title %>
         </span>
       </.link>
     <% else %>
       <a
         href={@href || "#"}
         class={[
-          "block rounded-[24px] px-4 py-4 text-left transition",
+          "flex flex-col items-center justify-center rounded-[25px] px-3 py-5 text-center transition shadow-[0px_10px_35px_0px_rgba(131,131,131,0.25)]",
           @emphasized && "bg-gradient-to-r from-sunriseFrom to-sunriseTo text-white",
-          !@emphasized && "border border-border bg-elevated text-primary"
+          !@emphasized && "bg-[#f8f8f8] text-[#191b1e]"
         ]}
       >
-        <span class="block text-sm font-semibold"><%= @title %></span>
-        <span
-          :if={@subtitle}
-          class={[
-            "mt-1 block text-xs",
-            @emphasized && "text-orange-50",
-            !@emphasized && "text-secondary"
-          ]}
-        >
-          <%= @subtitle %>
+        <.profile_tile_icon icon={@icon} emphasized={@emphasized} />
+        <span class={["block text-[16px] font-bold", @emphasized && "text-white", !@emphasized && "text-[#191b1e]"]}>
+          <%= @title %>
         </span>
       </a>
     <% end %>
+    """
+  end
+
+  attr :icon, :string, default: nil
+  attr :emphasized, :boolean, default: false
+
+  defp profile_tile_icon(%{icon: nil} = assigns), do: ~H""
+  defp profile_tile_icon(assigns) do
+    ~H"""
+    <div class="mb-2">
+      <%= if @icon == "hero-qr-code-solid" do %>
+        <svg viewBox="0 0 24 24" fill="currentColor" class={"h-[33px] w-[33px] #{if @emphasized, do: "text-white", else: "text-[#66666a]"}"} aria-hidden="true">
+          <path fill-rule="evenodd" d="M3 4.875C3 3.839 3.84 3 4.875 3h4.5C10.41 3 11.25 3.84 11.25 4.875v4.5c0 1.036-.84 1.875-1.875 1.875h-4.5A1.875 1.875 0 013 9.375v-4.5zM4.875 4.5a.375.375 0 00-.375.375v4.5c0 .207.168.375.375.375h4.5a.375.375 0 00.375-.375v-4.5a.375.375 0 00-.375-.375h-4.5zm7.5.375C12.375 3.84 13.215 3 14.25 3h4.5C19.785 3 20.625 3.84 20.625 4.875v4.5c0 1.036-.84 1.875-1.875 1.875h-4.5a1.875 1.875 0 01-1.875-1.875v-4.5zm1.875-.375a.375.375 0 00-.375.375v4.5c0 .207.168.375.375.375h4.5a.375.375 0 00.375-.375v-4.5a.375.375 0 00-.375-.375h-4.5zM6 6.75A.75.75 0 016.75 6h.75a.75.75 0 01.75.75v.75a.75.75 0 01-.75.75h-.75A.75.75 0 016 7.5v-.75zm9.75 0A.75.75 0 0116.5 6h.75a.75.75 0 01.75.75v.75a.75.75 0 01-.75.75h-.75a.75.75 0 01-.75-.75v-.75zM3 14.625c0-1.036.84-1.875 1.875-1.875h4.5c1.036 0 1.875.84 1.875 1.875v4.5c0 1.035-.84 1.875-1.875 1.875h-4.5A1.875 1.875 0 013 19.125v-4.5zm1.875-.375a.375.375 0 00-.375.375v4.5c0 .207.168.375.375.375h4.5a.375.375 0 00.375-.375v-4.5a.375.375 0 00-.375-.375h-4.5zm7.5-.375h-.75a.75.75 0 00-.75.75v.75c0 .414.336.75.75.75h.75a.75.75 0 00.75-.75v-.75a.75.75 0 00-.75-.75zm1.5 0h-.75a.75.75 0 00-.75.75v.75c0 .414.336.75.75.75h.75a.75.75 0 00.75-.75v-.75a.75.75 0 00-.75-.75zm-3 3h-.75a.75.75 0 00-.75.75v.75c0 .414.336.75.75.75h.75a.75.75 0 00.75-.75v-.75a.75.75 0 00-.75-.75zm3 0h-.75a.75.75 0 00-.75.75v.75c0 .414.336.75.75.75h.75a.75.75 0 00.75-.75v-.75a.75.75 0 00-.75-.75zm1.5-3h-.75a.75.75 0 00-.75.75v.75c0 .414.336.75.75.75h.75a.75.75 0 00.75-.75v-.75a.75.75 0 00-.75-.75zm1.5 0h-.75a.75.75 0 00-.75.75v.75c0 .414.336.75.75.75h.75a.75.75 0 00.75-.75v-.75a.75.75 0 00-.75-.75zm-3 3h-.75a.75.75 0 00-.75.75v.75c0 .414.336.75.75.75h.75a.75.75 0 00.75-.75v-.75a.75.75 0 00-.75-.75zm3 0h-.75a.75.75 0 00-.75.75v.75c0 .414.336.75.75.75h.75a.75.75 0 00.75-.75v-.75a.75.75 0 00-.75-.75zM6 15.375A.75.75 0 016.75 15h.75a.75.75 0 01.75.75v.75a.75.75 0 01-.75.75h-.75A.75.75 0 016 16.125v-.75z" clip-rule="evenodd" />
+        </svg>
+      <% end %>
+      <%= if @icon == "hero-pencil-solid" do %>
+        <svg viewBox="0 0 24 24" fill="currentColor" class={"h-[33px] w-[33px] #{if @emphasized, do: "text-white", else: "text-[#66666a]"}"} aria-hidden="true">
+          <path d="M21.731 2.269a2.625 2.625 0 00-3.712 0l-1.157 1.157 3.712 3.712 1.157-1.157a2.625 2.625 0 000-3.712zM19.513 8.199l-3.712-3.712-12.15 12.15a5.25 5.25 0 00-1.32 2.214l-.8 2.685a.75.75 0 00.933.933l2.685-.8a5.25 5.25 0 002.214-1.32L19.513 8.2z" />
+        </svg>
+      <% end %>
+      <%= if @icon == "hero-cog-6-tooth-solid" do %>
+        <svg viewBox="0 0 24 24" fill="currentColor" class={"h-[33px] w-[33px] #{if @emphasized, do: "text-white", else: "text-[#66666a]"}"} aria-hidden="true">
+          <path fill-rule="evenodd" d="M11.078 2.25c-.917 0-1.699.663-1.85 1.567L9.05 4.889c-.02.12-.115.26-.297.348a7.493 7.493 0 00-.986.57c-.166.115-.334.126-.45.083L6.3 5.508a1.875 1.875 0 00-2.282.819l-.922 1.597a1.875 1.875 0 00.432 2.385l.84.692c.095.078.17.229.154.43a7.598 7.598 0 000 1.139c.015.2-.059.352-.153.43l-.841.692a1.875 1.875 0 00-.432 2.385l.922 1.597a1.875 1.875 0 002.282.818l1.019-.382c.115-.043.283-.031.45.082.312.214.641.405.985.57.182.088.277.228.297.35l.178 1.071c.151.904.933 1.567 1.85 1.567h1.844c.916 0 1.699-.663 1.85-1.567l.178-1.072c.02-.12.114-.26.297-.349.344-.165.673-.356.985-.57.167-.114.335-.125.45-.082l1.02.382a1.875 1.875 0 002.28-.819l.923-1.597a1.875 1.875 0 00-.432-2.385l-.84-.692c-.095-.078-.17-.229-.154-.43a7.614 7.614 0 000-1.139c-.016-.2.059-.352.153-.43l.84-.692c.708-.582.891-1.59.433-2.385l-.922-1.597a1.875 1.875 0 00-2.282-.818l-1.02.382c-.114.043-.282.031-.449-.083a7.49 7.49 0 00-.985-.57c-.183-.087-.277-.227-.297-.348l-.179-1.072a1.875 1.875 0 00-1.85-1.567h-1.843zM12 15.75a3.75 3.75 0 100-7.5 3.75 3.75 0 000 7.5z" clip-rule="evenodd" />
+        </svg>
+      <% end %>
+    </div>
     """
   end
 
@@ -3886,42 +3585,35 @@ defmodule FlashiWeb.ShellLive do
     assigns =
       assign(assigns,
         counterpart: counterpart,
-        counterpart_meta: profile_avatar_badge_copy(counterpart)
+        counterpart_rating: profile_avatar_badge_copy(counterpart)
       )
 
     ~H"""
-    <div class="rounded-[28px] border border-border bg-elevated p-4">
-      <div class="flex items-start gap-4">
+    <div class="rounded-[25px] border border-[#dadadc] bg-[#f8f8f8] p-4 shadow-[0px_10px_35px_0px_rgba(131,131,131,0.25)]">
+      <div class="flex items-start gap-[22px]">
+        <%!-- Avatar with rating badge --%>
         <div class="relative shrink-0">
-          <div class="flex size-16 items-center justify-center rounded-full border border-orange-300 bg-gradient-to-br from-sunriseFrom/15 to-sunriseTo/15 text-lg font-semibold text-primary">
+          <div class="flex size-[65px] items-center justify-center rounded-full bg-gradient-to-br from-sunriseFrom/15 to-sunriseTo/15 text-lg font-semibold text-[#191b1e]">
             <%= profile_initials(@counterpart) %>
           </div>
-          <span
-            :if={@counterpart_meta}
-            class="absolute -bottom-2 right-0 rounded-full bg-[var(--color-text-secondary)] px-2 py-1 text-[11px] font-medium text-white"
+          <div
+            :if={@counterpart_rating}
+            class="absolute -bottom-1 left-1/2 -translate-x-1/2 flex h-[23px] w-[36px] items-center justify-center rounded-full bg-[#66666a]"
           >
-            <%= @counterpart_meta %>
-          </span>
+            <span class="text-[12px] font-normal text-[#f8f8f8]"><%= @counterpart_rating %></span>
+          </div>
         </div>
 
+        <%!-- Content: title + location + date --%>
         <div class="min-w-0 flex-1">
-          <div class="flex items-start justify-between gap-3">
-            <p class="text-sm font-semibold leading-6 text-primary"><%= @deal.listing.title %></p>
-            <span class={deal_badge_classes(@deal.status)}>
-              <%= deal_status_for_user_copy(@deal, @current_user) %>
-            </span>
+          <p class="text-[16px] font-bold leading-snug text-black"><%= @deal.listing.title %></p>
+          <div class="mt-1 flex items-center gap-1">
+            <svg viewBox="0 0 24 24" fill="currentColor" class="h-[22px] w-[22px] shrink-0 text-[#191b1e]" aria-hidden="true">
+              <path fill-rule="evenodd" d="M11.54 22.351l.07.04.028.016a.76.76 0 00.723 0l.028-.015.071-.041a16.975 16.975 0 001.144-.742 19.58 19.58 0 002.683-2.282c1.944-2.003 3.5-4.697 3.5-8.124a8.25 8.25 0 10-16.5 0c0 3.427 1.556 6.121 3.5 8.124a19.58 19.58 0 002.683 2.282 16.975 16.975 0 001.145.742zM12 13.5a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd" />
+            </svg>
+            <p class="text-[12px] text-black"><%= Catalog.location_label(@deal.listing) %></p>
           </div>
-          <p class="mt-2 text-xs text-secondary">
-            <%= @counterpart.display_name || @counterpart.email || "Пользователь" %>
-          </p>
-          <p class="mt-1 text-xs text-secondary"><%= Catalog.location_label(@deal.listing) %></p>
-          <p class="mt-1 text-xs text-muted"><%= deal_timing_copy(@deal) %></p>
-          <p :if={profile_deal_follow_up_copy(@deal, @current_user)} class="mt-1 text-xs text-muted">
-            <%= profile_deal_follow_up_copy(@deal, @current_user) %>
-          </p>
-          <p :if={deal_rating_copy(@deal)} class="mt-2 text-xs text-secondary">
-            <%= deal_rating_copy(@deal) %>
-          </p>
+          <p class="mt-1 text-[12px] text-[#66666a]"><%= deal_timing_copy(@deal) %></p>
         </div>
       </div>
     </div>
@@ -4256,10 +3948,16 @@ defmodule FlashiWeb.ShellLive do
       deal = Map.get(deals_by_conversation_id, conversation.id)
       row_timestamp = conversation.last_message_at || conversation.inserted_at
 
+      category_slug =
+        if Ecto.assoc_loaded?(conversation.listing.category) && conversation.listing.category,
+          do: conversation.listing.category.slug,
+          else: "other"
+
       %{
         id: conversation.id,
         counterpart: counterpart.display_name || counterpart.email || "Пользователь",
         listing_title: conversation.listing.title,
+        listing_image_url: Catalog.category_placeholder_url(category_slug),
         listing_status: listing_status_copy(conversation.listing.status),
         preview:
           conversation.last_message_preview || "Покупатель отметил интерес. Диалог открыт.",
@@ -4430,44 +4128,6 @@ defmodule FlashiWeb.ShellLive do
     do:
       "rounded-full border border-border bg-surface px-2 py-1 text-[11px] font-semibold text-secondary"
 
-  defp deal_status_banner(nil, current_user) when not is_nil(current_user) do
-    "Продавец может отметить лот как проданный прямо в этом диалоге."
-  end
-
-  defp deal_status_banner(nil, _current_user), do: "Сделка ещё не начата."
-
-  defp deal_status_banner(
-         %{status: :pending_buyer_confirmation, buyer_id: buyer_id},
-         current_user
-       )
-       when not is_nil(current_user) and buyer_id == current_user.id,
-       do:
-         "Продавец отметил лот как проданный. Подтвердите сделку, если товар передан, иначе через 24 часа она закроется автоматически."
-
-  defp deal_status_banner(
-         %{status: :pending_buyer_confirmation, seller_id: seller_id},
-         current_user
-       )
-       when not is_nil(current_user) and seller_id == current_user.id,
-       do:
-         "Сделка ждёт покупателя. Если он не отвечает, Flashi отправит напоминание автоматически, а продавец может закрыть сделку без подтверждения."
-
-  defp deal_status_banner(%{status: :pending_buyer_confirmation}, _current_user),
-    do: "Сделка создана и ожидает подтверждение покупателя."
-
-  defp deal_status_banner(%{status: :confirmed}, _current_user),
-    do: "Сделка подтверждена обеими сторонами."
-
-  defp deal_status_banner(%{status: :unverified}, _current_user),
-    do: "Сделка завершена без подтверждения."
-
-  defp deal_party_label(%{seller_id: seller_id, buyer: buyer}, current_user)
-       when not is_nil(current_user) and seller_id == current_user.id,
-       do: "Покупатель: #{buyer.display_name || buyer.email || "Покупатель"}"
-
-  defp deal_party_label(%{seller: seller}, _current_user),
-    do: "Продавец: #{seller.display_name || seller.email || "Продавец"}"
-
   defp deal_timing_copy(%{confirmed_at: %DateTime{} = confirmed_at}),
     do: "Подтверждена #{chat_timestamp(confirmed_at)}"
 
@@ -4509,40 +4169,6 @@ defmodule FlashiWeb.ShellLive do
 
   defp chat_row_deal_meta_copy(_deal, _current_user), do: nil
 
-  defp profile_deal_follow_up_copy(%{status: :pending_buyer_confirmation} = deal, current_user),
-    do: chat_row_deal_meta_copy(deal, current_user)
-
-  defp profile_deal_follow_up_copy(_deal, _current_user), do: nil
-
-  defp pending_deal_badge_copy(deals, current_user)
-       when is_list(deals) and not is_nil(current_user) do
-    buyer_pending_count =
-      Enum.count(deals, fn deal ->
-        deal.status == :pending_buyer_confirmation and deal.buyer_id == current_user.id
-      end)
-
-    seller_pending_count =
-      Enum.count(deals, fn deal ->
-        deal.status == :pending_buyer_confirmation and deal.seller_id == current_user.id
-      end)
-
-    []
-    |> maybe_append_pending_badge(buyer_pending_count, "Нужно подтвердить")
-    |> maybe_append_pending_badge(seller_pending_count, "В ожидании")
-    |> case do
-      [] -> nil
-      badges -> Enum.join(badges, " • ")
-    end
-  end
-
-  defp pending_deal_badge_copy(_deals, _current_user), do: nil
-
-  defp action_required_summary_copy(deals, current_user) do
-    case profile_action_required_count(deals, current_user) do
-      0 -> nil
-      count -> "Нужен ваш шаг: #{count}"
-    end
-  end
 
   defp pending_deal_window_copy(%{status: :pending_buyer_confirmation} = deal) do
     if pending_deal_overdue?(deal) do
@@ -4581,11 +4207,6 @@ defmodule FlashiWeb.ShellLive do
 
   defp pending_deal_overdue?(_deal), do: false
 
-  defp maybe_append_pending_badge(badges, 0, _label), do: badges
-
-  defp maybe_append_pending_badge(badges, count, label),
-    do: badges ++ ["#{label}: #{count}"]
-
   defp prioritize_profile_deals(deals, current_user)
        when is_list(deals) and not is_nil(current_user) do
     Enum.sort_by(deals, fn deal ->
@@ -4601,40 +4222,6 @@ defmodule FlashiWeb.ShellLive do
   end
 
   defp split_profile_deals(deals, _current_user), do: {deals, []}
-
-  defp profile_action_required_count(deals, current_user)
-       when is_list(deals) and not is_nil(current_user) do
-    Enum.count(deals, &deal_requires_action?(&1, current_user))
-  end
-
-  defp profile_action_required_count(_deals, _current_user), do: 0
-
-  defp profile_immediate_action_count(deals, current_user)
-       when is_list(deals) and not is_nil(current_user) do
-    Enum.count(deals, fn deal ->
-      deal_priority_for_user(deal, current_user) in [0, 2]
-    end)
-  end
-
-  defp profile_immediate_action_count(_deals, _current_user), do: 0
-
-  defp profile_waiting_on_other_side_count(deals, current_user)
-       when is_list(deals) and not is_nil(current_user) do
-    Enum.count(deals, fn deal ->
-      deal_priority_for_user(deal, current_user) == 1
-    end)
-  end
-
-  defp profile_waiting_on_other_side_count(_deals, _current_user), do: 0
-
-  defp profile_settled_count(deals, current_user)
-       when is_list(deals) and not is_nil(current_user) do
-    Enum.count(deals, fn deal ->
-      deal_priority_for_user(deal, current_user) >= 3
-    end)
-  end
-
-  defp profile_settled_count(_deals, _current_user), do: 0
 
   defp deal_requires_action?(deal, current_user),
     do: deal_priority_for_user(deal, current_user) < 3
@@ -4677,40 +4264,6 @@ defmodule FlashiWeb.ShellLive do
   end
 
   defp prioritize_chat_rows(rows, _current_user), do: rows
-
-  defp chat_action_required_summary_copy(rows, current_user) do
-    case chat_action_required_count(rows, current_user) do
-      0 -> nil
-      count -> "Нужен ваш шаг: #{count}"
-    end
-  end
-
-  defp chat_action_required_count(rows, current_user)
-       when is_list(rows) and not is_nil(current_user) do
-    Enum.count(rows, &(chat_row_priority(&1, current_user) < 3))
-  end
-
-  defp chat_action_required_count(_rows, _current_user), do: 0
-
-  defp total_chat_unread_count(rows) when is_list(rows) do
-    Enum.reduce(rows, 0, fn row, total ->
-      total + Map.get(row, :unread_count, 0)
-    end)
-  end
-
-  defp total_chat_unread_count(_rows), do: 0
-
-  defp chat_action_rows(rows, current_user) when is_list(rows) and not is_nil(current_user) do
-    Enum.filter(rows, &(chat_row_priority(&1, current_user) < 3))
-  end
-
-  defp chat_action_rows(_rows, _current_user), do: []
-
-  defp chat_backlog_rows(rows, current_user) when is_list(rows) and not is_nil(current_user) do
-    Enum.reject(rows, &(chat_row_priority(&1, current_user) < 3))
-  end
-
-  defp chat_backlog_rows(_rows, _current_user), do: []
 
   defp chat_row_priority(%{deal: deal}, current_user) when not is_nil(deal),
     do: deal_priority_for_user(deal, current_user)
@@ -4827,13 +4380,6 @@ defmodule FlashiWeb.ShellLive do
 
   defp chat_label_initials(_label), do: "F"
 
-  defp profile_identity_meta(%{city: city, average_rating: average_rating})
-       when is_binary(city) and not is_nil(average_rating),
-       do: "#{city} • #{average_rating} ★"
-
-  defp profile_identity_meta(%{city: city}) when is_binary(city), do: city
-  defp profile_identity_meta(%{email: email}) when is_binary(email), do: email
-  defp profile_identity_meta(_user), do: "Flashi"
 
   defp deal_counterparty(%{buyer_id: buyer_id, buyer: buyer}, current_user)
        when not is_nil(current_user) and buyer_id != current_user.id,

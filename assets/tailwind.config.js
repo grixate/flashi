@@ -22,7 +22,9 @@ module.exports = {
         sunriseFrom: "var(--color-sunrise-from)",
         sunriseTo: "var(--color-sunrise-to)",
         urgency: "var(--color-urgency)",
-        success: "var(--color-success)"
+        success: "var(--color-success)",
+        accentWarm: "var(--color-accent-warm)",
+        chatSent: "var(--color-chat-sent)"
       }
     }
   },
