@@ -1191,7 +1191,15 @@ defmodule FlashiWeb.ShellLive do
             <div id="feed-preview" phx-hook="FeedSwipe" class="space-y-4">
               <article
                 :for={card <- @feed_cards}
-                class="card-shadow rounded-[40px] border border-border bg-gradient-to-br from-zinc-900 to-zinc-800 p-5"
+                class={[
+                  "card-shadow rounded-[40px] border border-border p-5",
+                  if(card.thumbnail_url, do: "relative overflow-hidden", else: "bg-gradient-to-br from-zinc-900 to-zinc-800")
+                ]}
+                style={
+                  if card.thumbnail_url do
+                    "background: linear-gradient(to bottom, rgba(15,15,15,0.5) 0%, rgba(15,15,15,0.9) 65%), url(#{card.thumbnail_url}) center / cover no-repeat;"
+                  end
+                }
               >
                 <div class="flex items-start justify-between gap-3">
                   <div>

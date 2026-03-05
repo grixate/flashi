@@ -172,6 +172,54 @@ defmodule FlashiWeb.AuthController do
     end
   end
 
+  def dev_greg(conn, _params) do
+    if Accounts.admin_login_enabled?() do
+      case Accounts.get_or_create_dev_user("greg@flashi.local", %{
+             display_name: "Greg Mikkelsen",
+             first_name: "Greg",
+             last_name: "Mikkelsen",
+             district: "Хамовники"
+           }) do
+        {:ok, user} ->
+          conn
+          |> UserAuth.log_in_user(user)
+          |> put_flash(:info, "Вы вошли как Greg Mikkelsen.")
+          |> redirect(to: ~p"/")
+
+        {:error, _changeset} ->
+          conn
+          |> put_flash(:error, "Не удалось войти как Greg.")
+          |> redirect(to: ~p"/login")
+      end
+    else
+      conn |> send_resp(:not_found, "Not found")
+    end
+  end
+
+  def dev_elza(conn, _params) do
+    if Accounts.admin_login_enabled?() do
+      case Accounts.get_or_create_dev_user("elza@flashi.local", %{
+             display_name: "Elza Chicory",
+             first_name: "Elza",
+             last_name: "Chicory",
+             district: "Арбат"
+           }) do
+        {:ok, user} ->
+          conn
+          |> UserAuth.log_in_user(user)
+          |> put_flash(:info, "Вы вошли как Elza Chicory.")
+          |> redirect(to: ~p"/")
+
+        {:error, _changeset} ->
+          conn
+          |> put_flash(:error, "Не удалось войти как Elza.")
+          |> redirect(to: ~p"/login")
+      end
+    else
+      conn |> send_resp(:not_found, "Not found")
+    end
+  end
+
   def theme_update(conn, %{"theme" => theme}) do
     case Accounts.update_user_theme(conn.assigns.current_user, theme) do
       {:ok, user} ->

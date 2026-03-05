@@ -95,6 +95,8 @@ defmodule FlashiWeb.Router do
     pipe_through :browser
 
     post "/dev/admin", AuthController, :dev_admin
+    post "/dev/greg", AuthController, :dev_greg
+    post "/dev/elza", AuthController, :dev_elza
   end
 
   scope "/webhooks", FlashiWeb do

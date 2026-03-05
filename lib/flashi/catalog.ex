@@ -515,9 +515,15 @@ defmodule Flashi.Catalog do
       location: location_label(listing),
       timer: countdown_label(listing),
       badge: badge_label(listing),
-      status: listing.status
+      status: listing.status,
+      thumbnail_url: extract_thumbnail(listing.media)
     }
   end
+
+  defp extract_thumbnail([%{"thumbnail_url" => url} | _]) when is_binary(url) and url != "",
+    do: url
+
+  defp extract_thumbnail(_), do: nil
 
   @spec format_price(integer() | nil, atom() | nil) :: String.t()
   def format_price(_price, :free), do: "Бесплатно"

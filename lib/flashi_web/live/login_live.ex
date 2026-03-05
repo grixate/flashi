@@ -79,20 +79,38 @@ defmodule FlashiWeb.LoginLive do
 
           <div
             :if={@admin_login_enabled?}
-            class="rounded-[28px] border border-border border-dashed bg-surface p-4"
+            class="rounded-[28px] border border-dashed border-border bg-surface p-4"
           >
-            <p class="text-sm font-medium text-primary">Dev/Admin login</p>
+            <p class="text-sm font-medium text-primary">Dev login</p>
             <p class="mt-2 text-xs leading-5 text-secondary">
               Доступно в non-prod или при `ADMIN_LOGIN_ENABLED=true`.
             </p>
-            <.form for={%{}} action={~p"/auth/dev/admin"} method="post" class="mt-3">
-              <button
-                type="submit"
-                class="rounded-[20px] border border-border px-4 py-3 text-sm text-secondary"
-              >
-                Войти как админ
-              </button>
-            </.form>
+            <div class="mt-3 flex flex-wrap gap-2">
+              <.form for={%{}} action={~p"/auth/dev/greg"} method="post">
+                <button
+                  type="submit"
+                  class="rounded-[20px] border border-border px-4 py-3 text-sm text-secondary"
+                >
+                  Greg Mikkelsen
+                </button>
+              </.form>
+              <.form for={%{}} action={~p"/auth/dev/elza"} method="post">
+                <button
+                  type="submit"
+                  class="rounded-[20px] border border-border px-4 py-3 text-sm text-secondary"
+                >
+                  Elza Chicory
+                </button>
+              </.form>
+              <.form for={%{}} action={~p"/auth/dev/admin"} method="post">
+                <button
+                  type="submit"
+                  class="rounded-[20px] border border-border px-4 py-3 text-sm text-muted"
+                >
+                  Admin
+                </button>
+              </.form>
+            </div>
           </div>
         </div>
       </div>

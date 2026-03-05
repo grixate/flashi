@@ -186,6 +186,31 @@ defmodule Flashi.Accounts do
     end
   end
 
+  @spec get_or_create_dev_user(String.t(), map()) :: {:ok, User.t()} | {:error, Ecto.Changeset.t()}
+  def get_or_create_dev_user(email, attrs) when is_binary(email) do
+    case get_user_by_email(email) do
+      nil ->
+        %User{}
+        |> User.changeset(
+          Map.merge(
+            %{
+              email: email,
+              city: "moscow",
+              last_active_at: DateTime.utc_now(),
+              notification_preferences: default_notification_preferences()
+            },
+            attrs
+          )
+        )
+        |> Repo.insert()
+
+      user ->
+        user
+        |> User.changeset(%{last_active_at: DateTime.utc_now()})
+        |> Repo.update()
+    end
+  end
+
   @spec get_or_create_admin_user() :: {:ok, User.t()} | {:error, Ecto.Changeset.t()}
   def get_or_create_admin_user do
     case get_user_by_email("admin@flashi.local") do
